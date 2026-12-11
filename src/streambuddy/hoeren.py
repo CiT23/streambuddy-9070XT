@@ -11,7 +11,7 @@ from typing import Iterator
 
 import numpy as np
 
-from . import config
+from . import config, sperre
 
 SR = 16000
 _asr = None
@@ -51,7 +51,7 @@ def _sauber(seg: list[dict]) -> list[dict]:
 
 def transkribieren(pcm: np.ndarray, woerter: bool = False, batch: int = 8) -> list[dict]:
     """Liefert Abschnitte (oder mit woerter=True einzelne Wörter) mit start, ende, text in Sekunden."""
-    with _lock:
+    with _lock, sperre.KARTE:
         out = _modell()({"raw": pcm, "sampling_rate": SR}, return_timestamps="word" if woerter else True,
                         chunk_length_s=30, batch_size=batch,
                         generate_kwargs={"language": _sprache(), "task": "transcribe"})
@@ -119,3 +119,20 @@ def aus_datei(pfad: Path | str, block: int = 15, tempo: float = 1.0,
         if warten > 0:
             time.sleep(warten)
         yield t, pcm[i:i + block * SR]
+
+
+def wachhalten(stop: threading.Event, takt: float = 2.0) -> None:
+    """Hält die Grafikkarte während des Streams wach.
+
+    Nach rund 10 bis 20 Sekunden ohne Arbeit geht die Karte in einen Stromsparzustand. Die nächste Anfrage an
+    Gemma brauchte dann im Test 4 bis 5 statt gut 1 Sekunde. Eine winzige Rechnung alle 2 Sekunden verhindert das.
+    """
+    import torch
+
+    x = torch.ones(256, 256, device="cuda:0", dtype=torch.float16)
+    while not stop.wait(takt):
+        try:
+            (x @ x).sum().item()
+        except Exception:
+            return
+

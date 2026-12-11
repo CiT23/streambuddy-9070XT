@@ -15,7 +15,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from . import config
+from . import config, sperre
 
 PORT = 8780
 URL = f"http://127.0.0.1:{PORT}"
@@ -78,7 +78,10 @@ def starten(kontext: int | None = None) -> None:
     kontext = kontext or int(config.einstellungen()["allgemein"]["kontext"])
     dev = {"ROCm": ["--device", "ROCm0"], "CUDA": ["--device", "CUDA0"]}.get(backend(), [])
     cmd = [str(exe), *dev, "-ngl", "99", "-m", str(config.GEMMA), "--mmproj", str(config.GEMMA_MMPROJ),
-           "-c", str(kontext), "-np", "1", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui"]
+           "-c", str(kontext), "-np", "1", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui",
+           # Kein Prompt-Cache im Arbeitsspeicher und keine SWA-Zwischenstände: Beides kopierte vor jeder Anfrage
+           # Gigabytes und machte Antworten im Test bis zu 20 s langsamer. Der Cache auf der Karte bleibt aktiv.
+           "--cache-ram", "0", "--ctx-checkpoints", "0"]
     log = open(config.DATA / "llama-server.log", "w", encoding="utf-8", errors="replace")
     _status.update(zustand="startet", fehler="")
     _proc = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env=_env(), cwd=str(exe.parent),
@@ -118,7 +121,7 @@ def fragen(content, max_tokens: int = 400, schema: dict | None = None, temperatu
         body["response_format"] = {"type": "json_schema", "json_schema": {"name": "antwort", "schema": schema}}
     req = urllib.request.Request(URL + "/v1/chat/completions", json.dumps(body).encode(),
                                  {"Content-Type": "application/json"})
-    with _lock:
+    with _lock, sperre.KARTE:
         t = time.time()
         r = json.load(urllib.request.urlopen(req, timeout=timeout))
     info = {"sek": round(time.time() - t, 1), **r.get("usage", {}), "cache": r.get("timings", {}).get("cache_n")}
@@ -134,6 +137,9 @@ def vorwaermen(text: str) -> None:
     """Liest einen Prompt-Anfang in den Cache, damit eine spätere Frage mit demselben Anfang sofort startet."""
     if not _lock.acquire(blocking=False):
         return
+    if not sperre.KARTE.acquire(blocking=False):
+        _lock.release()
+        return
     try:
         body = {"messages": [{"role": "user", "content": text}], "max_tokens": 1, "cache_prompt": True}
         req = urllib.request.Request(URL + "/v1/chat/completions", json.dumps(body).encode(),
@@ -142,4 +148,5 @@ def vorwaermen(text: str) -> None:
     except Exception:
         pass
     finally:
+        sperre.KARTE.release()
         _lock.release()

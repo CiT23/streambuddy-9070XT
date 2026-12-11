@@ -81,6 +81,7 @@ class Sitzung:
             return
         threading.Thread(target=self._antworten, daemon=True).start()
         threading.Thread(target=self._vorwaermen, daemon=True).start()
+        threading.Thread(target=hoeren.wachhalten, args=(self.stop,), daemon=True).start()
         if self.e["cohost"]["twitch_kanal"] and not self.quelle_datei:
             threading.Thread(target=self._twitch, args=(self.e["cohost"]["twitch_kanal"],), daemon=True).start()
         self._mithoeren()
@@ -233,7 +234,7 @@ class Sitzung:
 
     def _vorwaermen(self) -> None:
         stand = 0
-        while not self.stop.wait(45):
+        while not self.stop.wait(20):
             if self.fragen.empty() and len(self.transkript) != stand:
                 stand = len(self.transkript)
                 llm.vorwaermen(self._transkript_teil())
