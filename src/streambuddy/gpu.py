@@ -15,13 +15,14 @@ from . import config
 
 _STATE: dict = {"name": None, "gesamt_gb": None, "belegt_gb": None, "ausgelagert_gb": None, "auslastung": None, "zeit": None}
 _PS = r"""
-$c = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage','\GPU Adapter Memory(*)\Shared Usage','\GPU Engine(*engtype_Compute*)\Utilization Percentage','\GPU Engine(*engtype_3D*)\Utilization Percentage' -ErrorAction SilentlyContinue
+$c = Get-Counter -Counter '\GPU Adapter Memory(*)\Dedicated Usage','\GPU Adapter Memory(*)\Shared Usage','\GPU Process Memory(*)\Total Committed','\GPU Engine(*engtype_Compute*)\Utilization Percentage','\GPU Engine(*engtype_3D*)\Utilization Percentage' -ErrorAction SilentlyContinue
 $m = @{}
 foreach ($s in $c.CounterSamples) {
   if ($s.Path -match 'luid_(0x[0-9a-f]+_0x[0-9a-f]+)') { $l = $Matches[1] } else { continue }
-  if (-not $m.ContainsKey($l)) { $m[$l] = @{d=0;s=0;c=0} }
+  if (-not $m.ContainsKey($l)) { $m[$l] = @{d=0;s=0;p=0;c=0} }
   if ($s.Path -like '*dedicated usage*') { $m[$l].d += $s.CookedValue }
   elseif ($s.Path -like '*shared usage*') { $m[$l].s += $s.CookedValue }
+  elseif ($s.Path -like '*total committed*') { $m[$l].p += $s.CookedValue }
   else { $m[$l].c = [math]::Max($m[$l].c, $s.CookedValue) }
 }
 $m | ConvertTo-Json -Compress
@@ -47,9 +48,14 @@ def _loop() -> None:
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             data = json.loads(r.stdout) if r.stdout.strip() else {}
             if data:
-                # die Karte mit dem meisten belegten Grafikspeicher ist die, auf der StreamBuddy rechnet
-                v = max(data.values(), key=lambda x: x["d"])
-                _STATE.update(belegt_gb=round(v["d"] / 2 ** 30, 1), ausgelagert_gb=round(v["s"] / 2 ** 30, 1),
+                # Unter ROCm zählt "Dedicated Usage" den Speicher der KI-Prozesse nicht mit, "Total Committed" je
+                # Prozess aber schon. Belegt ist darum das Größere von beidem. Die Karte mit dem meisten belegten
+                # Speicher ist die, auf der StreamBuddy rechnet.
+                for x in data.values():
+                    x["b"] = max(x["d"], x.get("p", 0))
+                v = max(data.values(), key=lambda x: x["b"])
+                _STATE.update(belegt_gb=round(min(v["b"], (_STATE["gesamt_gb"] or 999) * 2 ** 30) / 2 ** 30, 1),
+                              ausgelagert_gb=round(v["s"] / 2 ** 30, 1),
                               auslastung=round(min(100, v["c"])), zeit=time.time())
         except Exception:
             pass

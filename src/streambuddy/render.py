@@ -31,7 +31,7 @@ def encoder() -> list[str]:
         ["libx264", "-preset", "medium", "-crf", "20"],
     ]
     for k in kandidaten:
-        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=256x256:d=0.2",
+        r = subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=black:s=1280x720:d=0.2",
                             "-c:v", k[0], "-f", "null", "-"], capture_output=True, **_NOWIN)
         if r.returncode == 0:
             return ["-c:v", *k]
