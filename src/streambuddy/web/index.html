@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StreamBuddy</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">Stream<span>Buddy</span></div>
+  <nav>
+    <button data-tab="start" class="aktiv">Start</button>
+    <button data-tab="cohost">Co-Host</button>
+    <button data-tab="cutter">Cutter</button>
+    <button data-tab="shorts">Shorts</button>
+  </nav>
+  <div id="gpu" class="gpu" title="Grafikkarte live">
+    <div class="gpu-name" id="gpu-name">Grafikkarte …</div>
+    <div class="bar"><div id="gpu-mem"></div></div>
+    <div class="gpu-zahlen"><span id="gpu-mem-txt">– GB</span><span id="gpu-load-txt">– %</span></div>
+  </div>
+</header>
+
+<main>
+  <!-- ============================== START -->
+  <section id="tab-start" class="tab aktiv">
+    <div class="spalten">
+      <aside class="karte">
+        <h2>Stream</h2>
+        <div class="status-zeile"><span class="punkt" id="st-llm"></span><span id="st-llm-txt">Gemma …</span></div>
+        <div class="status-zeile"><span class="punkt" id="st-cohost"></span><span id="st-cohost-txt">Co-Host</span></div>
+        <div class="status-zeile"><span class="punkt" id="st-enc"></span><span id="st-enc-txt">Encoder …</span></div>
+        <div class="abschnitt" id="stream-aus">
+          <input id="stream-titel" placeholder="Titel des Streams (optional)">
+          <div class="zeile"><button id="stream-start" class="gross-knopf">Stream starten</button></div>
+          <p class="klein">Starte StreamBuddy kurz vor oder nach dem Livegehen. Der Co-Host hört ab dann mit, und nach dem Beenden schneidet der Cutter die OBS-Aufnahme.</p>
+          <details>
+            <summary>Testmodus: eine Aufnahme statt live</summary>
+            <div class="stapel" style="margin-top:8px">
+              <label>Aufnahme (Pfad)<input id="test-datei" placeholder="D:\Aufnahmen\stream.mkv"></label>
+              <label>Tempo<select id="test-tempo"><option value="1">Echtzeit</option><option value="2">2x</option><option value="4" selected>4x</option></select></label>
+              <p class="klein">Spielt den Ton der Aufnahme ab, als liefe der Stream gerade. Fragen stellst du über das Testfeld rechts.</p>
+            </div>
+          </details>
+        </div>
+        <div class="abschnitt" id="stream-an" hidden>
+          <div class="klein">Streamzeit</div>
+          <div class="streamzeit" id="streamzeit">0:00:00</div>
+          <div class="zeile"><button id="stream-stop" class="gross-knopf stop">Stream beenden</button></div>
+          <label class="check" style="margin-top:8px"><input type="checkbox" id="stop-cutter" checked> danach Shorts schneiden</label>
+          <p class="klein" id="stream-fehler" style="color:var(--gelb)"></p>
+        </div>
+      </aside>
+      <div class="drei">
+        <div class="karte"><h2>Gehört</h2><div class="feed" id="feed-transkript"></div></div>
+        <div class="karte"><h2>Chat</h2><div class="feed" id="feed-chat"></div></div>
+        <div class="karte">
+          <h2>Co-Host</h2>
+          <div class="feed" id="feed-antworten"></div>
+          <form id="testfrage" class="zeile"><input name="text" placeholder="Testfrage an den Co-Host" required><button>Fragen</button></form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CO-HOST -->
+  <section id="tab-cohost" class="tab">
+    <div class="zwei">
+      <div class="karte">
+        <h2>Co-Host</h2>
+        <div class="formular" id="form-cohost">
+          <label>Co-Host aktiv</label><input type="checkbox" data-k="cohost.an">
+          <label>Name des Co-Hosts</label><input data-k="cohost.name">
+          <div class="hinweis">Zuschauer sprechen ihn mit @Name an.</div>
+          <label>Dein Name</label><input data-k="allgemein.streamer" placeholder="z. B. Niels">
+          <label>Sprache</label><select data-k="allgemein.sprache"><option value="de">Deutsch</option><option value="en">English</option></select>
+          <label>Persönlichkeit</label><textarea data-k="cohost.persona" rows="5"></textarea>
+          <div class="hinweis">{name} und {streamer} werden ersetzt. Regeln gegen Erfundenes hängt StreamBuddy selbst an.</div>
+          <label>Antwortlänge</label><select data-k="cohost.laenge"><option value="kurz">kurz (1–2 Sätze)</option><option value="mittel">mittel (bis 3 Sätze)</option></select>
+          <label>Tabu-Themen</label><input data-k="cohost.tabus">
+        </div>
+        <h3>Stimme</h3>
+        <div class="formular">
+          <label>Stimme</label><select data-k="cohost.stimme" id="stimme-wahl"></select>
+          <label>Tempo</label><input type="range" min="0.7" max="1.4" step="0.05" data-k="cohost.tempo" data-zahl>
+          <label></label><div class="zeile" style="margin:0"><button id="probe" class="zweit">Probehören</button><audio id="probe-ton" controls hidden></audio></div>
+          <div class="hinweis">Neue Stimmen lädt StreamBuddy beim ersten Probehören (20 bis 110 MB).</div>
+        </div>
+      </div>
+      <div class="karte">
+        <h2>Chat und Ton</h2>
+        <div class="formular">
+          <label>Twitch-Kanal</label><input data-k="cohost.twitch_kanal" placeholder="dein Kanalname">
+          <div class="hinweis">Liest den Chat ohne Login mit, wie ein Zuschauer.</div>
+          <label>Auslöser</label><input data-k="cohost.ausloeser" data-liste placeholder="!frage, !ki">
+          <div class="hinweis">Kommagetrennt. @Name funktioniert immer.</div>
+          <label>Abklingzeit pro Zuschauer (s)</label><input type="number" min="0" max="600" data-k="cohost.abklingzeit" data-zahl>
+          <label>Mikrofon</label><div class="zeile" style="margin:0"><select data-k="cohost.mikrofon" id="mikro-wahl"></select><button id="mikro-neu" class="zweit">↻</button></div>
+          <div class="hinweis">Der Eingang mit deiner Stimme, z. B. dein Mikrofon oder eine Spur aus deinem Audio-Mixer.</div>
+        </div>
+        <h3>Overlay für OBS</h3>
+        <div class="formular">
+          <label>Browserquelle</label><div class="kopier"><input id="overlay-url" readonly><button id="overlay-kopieren" class="zweit">Kopieren</button></div>
+          <div class="hinweis">In OBS: Quelle hinzufügen → Browser, Breite 1920, Höhe 1080, „Audio über OBS steuern“ an.</div>
+          <label>Anzeigedauer nach der Antwort (s)</label><input type="number" min="1" max="30" data-k="cohost.overlay_sekunden" data-zahl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== CUTTER -->
+  <section id="tab-cutter" class="tab">
+    <div class="zwei">
+      <div class="karte">
+        <h2>Was geschnitten wird</h2>
+        <div class="formular">
+          <label>Shorts pro Stream</label><input type="number" min="1" max="20" data-k="cutter.anzahl" data-zahl>
+          <label>Länge von (s)</label><input type="number" min="10" max="180" data-k="cutter.min_sek" data-zahl>
+          <label>Länge bis (s)</label><input type="number" min="10" max="180" data-k="cutter.max_sek" data-zahl>
+          <label>Wunsch an die KI</label><textarea data-k="cutter.wunsch" rows="3" placeholder="z. B. lieber Clutches und Fails als Talk"></textarea>
+          <label>Tabu</label><input data-k="cutter.tabus">
+          <label>Bilder prüfen</label><input type="checkbox" data-k="cutter.bildcheck">
+          <div class="hinweis">Gemma schaut sich jeden Kandidaten an. Dauert länger, wählt aber besser.</div>
+          <label>OBS-Aufnahmeordner</label><input data-k="allgemein.aufnahme_ordner" placeholder="D:\Aufnahmen">
+          <div class="hinweis">Nach „Stream beenden“ nimmt der Cutter die neueste Aufnahme aus diesem Ordner.</div>
+          <label>Kontext für Gemma</label><select data-k="allgemein.kontext" data-zahl><option value="16384">16k (für 24-GB-Karten)</option><option value="32768">32k</option><option value="65536">64k (empfohlen bei 32 GB)</option></select>
+          <div class="hinweis">Gilt nach einem Neustart von StreamBuddy.</div>
+        </div>
+        <h3>Text im Short</h3>
+        <div class="formular">
+          <label>Hook oben</label><input type="checkbox" data-k="cutter.hook">
+          <label>Captions</label><input type="checkbox" data-k="cutter.captions">
+          <label>Schrift</label><input data-k="cutter.stil.schrift">
+          <label>Größe</label><input type="range" min="50" max="140" data-k="cutter.stil.groesse" data-zahl>
+          <label>Farbe / aktuelles Wort</label><div class="zeile" style="margin:0"><input type="color" data-k="cutter.stil.farbe"><input type="color" data-k="cutter.stil.akzent"></div>
+          <label>Rand</label><input type="range" min="0" max="14" data-k="cutter.stil.rand" data-zahl>
+          <label>Wörter pro Einblendung</label><input type="number" min="1" max="8" data-k="cutter.stil.woerter" data-zahl>
+          <label>Höhe der Captions</label><input type="range" min="0.1" max="0.95" step="0.01" data-k="cutter.stil.y" data-zahl>
+        </div>
+      </div>
+      <div class="karte">
+        <div class="kopf"><h2>Layout</h2>
+          <div class="aktionen"><select id="layout-wahl" data-k="cutter.layout"></select><button id="layout-neu" class="zweit">Neu</button></div>
+        </div>
+        <p class="klein">Links ziehst du die Ausschnitte aus deinem Stream-Bild auf, rechts legst du fest, wo sie im Short landen. Lade dafür ein Standbild aus einer Aufnahme.</p>
+        <div class="zeile"><input id="standbild-datei" placeholder="Pfad zu einer Aufnahme, z. B. D:\Aufnahmen\stream.mkv"><input id="standbild-zeit" type="number" value="120" style="width:90px" title="Sekunde"><button id="standbild-laden" class="zweit">Laden</button></div>
+        <div class="editor" style="grid-template-columns: 1fr 230px; margin-top:12px">
+          <div class="buehne" id="lay-buehne"><img id="lay-bild" alt=""><div class="rahmen-ebene" id="lay-quelle"></div></div>
+          <div class="hoch" id="lay-hoch" style="width:230px"><canvas id="lay-canvas" width="540" height="960"></canvas><div class="rahmen-ebene" id="lay-ziel"></div></div>
+        </div>
+        <h3>Ebenen</h3>
+        <div class="ebenen-liste" id="lay-ebenen"></div>
+        <div class="zeile"><input id="lay-name" placeholder="Name des Layouts"><button id="lay-ebene-neu" class="zweit">+ Ebene</button><button id="lay-speichern">Layout speichern</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== SHORTS -->
+  <section id="tab-shorts" class="tab">
+    <div class="spalten">
+      <aside class="karte">
+        <h2>Streams</h2>
+        <ul id="sitzungen" class="liste"></ul>
+        <h3>Aufnahme schneiden</h3>
+        <form id="datei-schneiden" class="stapel">
+          <input name="aufnahme" placeholder="D:\Aufnahmen\stream.mkv" required>
+          <button>Shorts suchen</button>
+        </form>
+      </aside>
+      <div>
+        <div id="shorts-leer" class="leer">Wähle links einen Stream. Nach jedem Stream landen die fertigen Shorts hier.</div>
+        <div id="shorts-ansicht" hidden>
+          <div class="kopf"><h2 id="shorts-titel"></h2><div class="aktionen"><button id="shorts-ordner" class="zweit">Ordner öffnen</button></div></div>
+          <div class="raster" id="shorts-raster"></div>
+        </div>
+        <div id="editor-ansicht" hidden>
+          <div class="kopf"><h2 id="ed-titel"></h2>
+            <div class="aktionen"><button id="ed-zurueck" class="zweit">Zurück</button><button id="ed-speichern">Speichern und rendern</button></div>
+          </div>
+          <div class="editor">
+            <div>
+              <div class="buehne" id="ed-buehne"><video id="ed-video" preload="auto" playsinline></video><div class="rahmen-ebene" id="ed-quelle"></div></div>
+              <div class="zeitleiste" id="ed-zeit"><div class="bereich" id="ed-bereich"><div class="anfasser l"></div><div class="anfasser r"></div></div><div class="kopfpos" id="ed-kopf"></div></div>
+              <div class="zeile"><button id="ed-play" class="zweit">▶ Abspielen</button><span class="klein" id="ed-zeitinfo"></span></div>
+            </div>
+            <div class="hoch" id="ed-hoch"><canvas id="ed-canvas" width="540" height="960"></canvas><div class="rahmen-ebene" id="ed-ziel"></div></div>
+            <div class="karte stapel">
+              <label>Titel<input id="ed-name"></label>
+              <label>Layout<select id="ed-layout"></select></label>
+              <label class="check"><input type="checkbox" id="ed-hook-an"> Hook oben</label>
+              <input id="ed-hook">
+              <label class="check"><input type="checkbox" id="ed-cap-an"> Captions</label>
+              <label>Hintergrund<select id="ed-hg"><option value="unschaerfe">Unscharfes Bild</option><option value="schwarz">Schwarz</option></select></label>
+              <h3 style="margin:6px 0 0">Ebenen</h3>
+              <div class="ebenen-liste" id="ed-ebenen"></div>
+              <h3 style="margin:6px 0 0">Wörter</h3>
+              <p class="klein" style="margin:0">Klicken zum Korrigieren. Leer = Wort fällt weg.</p>
+              <div class="woerter" id="ed-woerter"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer id="jobs" hidden></footer>
+<script src="/static/editor.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

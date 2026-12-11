@@ -1,0 +1,44 @@
+# StreamBuddy
+
+Dein KI-Team für den Stream, komplett lokal auf deiner Grafikkarte:
+
+- **Co-Host:** hört deinen Stream mit, liest den Twitch-Chat und beantwortet Fragen der Zuschauer mit eigener Stimme. Er kennt alles, was du im Stream gesagt hast, und sagt ehrlich, wenn er etwas nicht weiß.
+- **Cutter:** sucht nach dem Stream die besten Momente aus Ton, Bild und Chat und baut daraus fertige Hochkant-Shorts mit Captions.
+- **Shorts-Editor:** Ausschnitte verschieben und skalieren, Anfang und Ende trimmen, Hook und Wörter korrigieren, neu rendern.
+
+> 🇬🇧 A local AI co-host and clip cutter for streamers, running entirely on your own 32 GB GPU. The interface is German for now, English voices and answers are available.
+
+**[install.bat herunterladen](https://github.com/Nilson89/streambuddy/releases/latest/download/install.bat)** (Windows 10/11)
+
+Status: im Aufbau (Beta).
+
+## Voraussetzungen
+
+- Grafikkarte mit 32 GB Grafikspeicher (getestet: AMD Radeon AI PRO R9700). Mit 24 GB geht es mit kleinerem Kontext (Seite Cutter → Kontext 16k).
+- 32 GB RAM, etwa 25 GB freier Speicher
+- OBS Studio für Stream und Aufnahme
+
+Modelle: Gemma 3 27B QAT (Gemma Terms of Use) für Text und Bilder, Whisper large-v3-turbo (MIT) für die Sprache, Piper-Stimmen für den Co-Host. Alles läuft offline auf deinem PC, nichts geht in die Cloud.
+
+## Installation (Windows 10/11)
+
+[install.bat](https://github.com/Nilson89/streambuddy/releases/latest/download/install.bat) herunterladen und doppelklicken. Das Skript fragt nach dem Zielordner, installiert bei Bedarf Git, uv und ffmpeg (per winget), holt StreamBuddy von GitHub, richtet Python mit dem passenden PyTorch für deine Grafikkarte ein und lädt llama.cpp und die Modelle (ca. 20 GB). Warnt Windows vor der heruntergeladenen Datei, kannst du sie vorher im Editor ansehen: Es ist ein lesbares Skript.
+
+Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberfläche öffnet sich unter http://127.0.0.1:7870. **Update:** `install.bat` noch einmal starten. Einstellungen, Streams und Shorts im Ordner `data` bleiben erhalten.
+
+## So richtest du es ein
+
+1. **Co-Host:** Namen vergeben, Stimme wählen (Probehören), deinen Twitch-Kanal und das Mikrofon mit deiner Stimme eintragen.
+2. **Overlay:** In OBS eine Browserquelle mit `http://127.0.0.1:7870/overlay` anlegen (1920×1080, „Audio über OBS steuern“ an). Dort erscheinen Frage und Antwort, und die Stimme kommt über diese Quelle in deinen Stream.
+3. **Cutter:** OBS-Aufnahmeordner eintragen. Unter „Layout“ ein Standbild aus einer Aufnahme laden und die Ausschnitte für Facecam und Spiel aufziehen.
+4. **Stream:** Auf der Seite Start „Stream starten“ drücken. Zuschauer fragen mit `!frage …` oder `@Name …`. Nach „Stream beenden“ schneidet der Cutter die Aufnahme, und die Shorts liegen auf der Seite Shorts.
+
+Wichtig: In OBS die Aufnahme beim Streamen mitlaufen lassen (Einstellungen → Ausgabe), sonst hat der Cutter nichts zu schneiden.
+
+## Mehrere Grafikkarten
+
+StreamBuddy rechnet auf der Karte mit dem meisten Grafikspeicher. Spiel und OBS bleiben auf deiner Gaming-Karte, wenn die Bildschirme dort angeschlossen sind. Mit `set STREAMBUDDY_GPU=gfx1201` (AMD) oder `set STREAMBUDDY_GPU=cuda` (NVIDIA) vor der Installation lässt sich die Wahl erzwingen.
+
+## Lizenz
+
+MIT. Die Modelle haben eigene Lizenzen (siehe oben).

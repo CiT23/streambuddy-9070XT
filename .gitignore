@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+# Nutzerdaten: Modelle, Aufnahmen, Shorts und Einstellungen gehören nie ins Repo
+data/
+.cache/
+streambuddy.cmd
