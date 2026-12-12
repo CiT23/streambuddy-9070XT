@@ -201,7 +201,7 @@ class Sitzung:
                 f"Antworte als JSON. art: \"stream\", wenn es um {s} oder den Stream geht, sonst \"allgemein\". "
                 f"beleg: die Streamzeit (h:mm:ss) der Stelle, an der {s} genau dazu etwas sagt, oder \"keiner\". "
                 f"Bei art stream und beleg keiner sagst du ehrlich, dass {s} dazu noch nichts erzählt hat, und schlägst "
-                f"vor, direkt zu fragen. Nur dann, sonst nicht. antwort: der Text, der vorgelesen wird.")
+                f"vor, direkt zu fragen. Nur in diesem einen Fall, bei allen anderen Antworten (auch bei art allgemein) nicht. antwort: der Text, der vorgelesen wird.")
 
     def frage_stellen(self, user: str, frage: str) -> None:
         """Für den Testknopf in der Oberfläche."""
