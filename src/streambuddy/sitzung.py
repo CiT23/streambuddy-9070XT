@@ -216,7 +216,12 @@ class Sitzung:
                 continue
             nr += 1
             try:
-                d, info = llm.json_fragen(self._prompt(f), SCHEMA, max_tokens=220)
+                try:
+                    d, info = llm.json_fragen(self._prompt(f), SCHEMA, max_tokens=500)
+                except ValueError:
+                    # Antwort zu lang und abgeschnitten: noch einmal, diesmal ausdrücklich kurz
+                    d, info = llm.json_fragen(self._prompt(f) + " Antworte diesmal besonders kurz.", SCHEMA,
+                                              max_tokens=500)
                 antwort = d["antwort"].strip()
                 c = self.e["cohost"]
                 t = time.time()
@@ -228,6 +233,8 @@ class Sitzung:
             except Exception as ex:
                 self.fehler = f"Antwort: {ex}"
                 continue
+            if self.fehler.startswith("Antwort"):
+                self.fehler = ""   # Fehler einer früheren Frage nicht ewig anzeigen
             with self.lock:
                 self.antworten.append(e)
             self._anhaengen("antworten.jsonl", e)

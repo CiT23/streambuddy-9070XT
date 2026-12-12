@@ -215,7 +215,7 @@ def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
                 continue
             if k["e"] - k["a"] < c["min_sek"] * 0.5:
                 k["e"] = k["a"] + c["min_sek"]
-            k["e"] = min(k["e"], k["a"] + c["max_sek"] * 1.2, dauer)
+            k["e"] = min(k["e"], k["a"] + c["max_sek"], dauer)
             if 0 <= k["a"] < k["e"]:
                 kand.append(k)
 
