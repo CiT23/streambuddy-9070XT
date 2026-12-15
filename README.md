@@ -43,6 +43,7 @@ StreamBuddy rechnet auf der Karte mit dem meisten Grafikspeicher. Spiel und OBS 
 
 Steckt die KI-Karte nicht in deinem Stream-PC, läuft StreamBuddy auf dem zweiten Rechner, und OBS schickt den Ton übers Netzwerk:
 
+0. StreamBuddy auf dem zweiten Rechner mit `streambuddy.cmd --host 0.0.0.0` starten (z. B. über eine Verknüpfung). Ohne `--host 0.0.0.0` ist die Oberfläche nur auf diesem Rechner selbst erreichbar.
 1. Auf der Seite Co-Host bei Mikrofon „Netzwerk: OBS auf einem anderen PC sendet den Ton“ wählen.
 2. In OBS auf dem Stream-PC unter Einstellungen → Stream „Benutzerdefiniert“ wählen, Server `rtmp://<IP des StreamBuddy-PCs>/live`, Streamschlüssel `streambuddy`. Am besten in einem eigenen OBS-Profil oder zusätzlich zu Twitch mit einem Multistream-Plugin.
 3. Die Overlay-Quelle zeigt dann auf `http://<IP des StreamBuddy-PCs>:7870/overlay`.
