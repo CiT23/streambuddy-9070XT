@@ -14,6 +14,10 @@ import numpy as np
 from . import config, sperre
 
 SR = 16000
+# Ton über das Netzwerk: OBS auf einem anderen PC streamt an StreamBuddy (rtmp://<IP dieses PCs>/live, Schlüssel
+# streambuddy). Für Dual-PC-Setups oder wenn die KI-Karte in einem eigenen Rechner steckt.
+NETZWERK = "netzwerk"
+RTMP_PORT = 1935
 _asr = None
 _lock = threading.Lock()
 
@@ -88,20 +92,38 @@ def mikrofone() -> list[str]:
 
 
 def mithoeren(geraet: str, block: int = 15, stop: threading.Event | None = None) -> Iterator[tuple[float, np.ndarray]]:
-    """Liest das Mikrofon in Blöcken von `block` Sekunden. Liefert (Sekunden seit Start, Audio)."""
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", "-f", "dshow", "-i", f"audio={geraet}", "-ac", "1",
-                          "-ar", str(SR), "-f", "f32le", "-"], stdout=subprocess.PIPE,
-                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    n, t = block * SR * 4, 0.0
-    try:
-        while not (stop and stop.is_set()):
-            roh = p.stdout.read(n)
-            if len(roh) < n:
-                break
-            yield t, np.frombuffer(roh, dtype=np.float32).copy()
-            t += block
-    finally:
-        p.kill()
+    """Liest das Mikrofon (oder mit geraet=NETZWERK den Ton eines OBS-Streams) in Blöcken von `block` Sekunden.
+    Liefert (Sekunden seit Start, Audio)."""
+    import time
+
+    netz = geraet == NETZWERK
+    n, t, t0 = block * SR * 4, 0.0, time.time()
+    while not (stop and stop.is_set()):
+        if netz:
+            quelle = ["-listen", "1", "-i", f"rtmp://0.0.0.0:{RTMP_PORT}/live/streambuddy", "-vn"]
+        else:
+            quelle = ["-f", "dshow", "-i", f"audio={geraet}"]
+        p = subprocess.Popen(["ffmpeg", "-v", "error", "-nostdin", *quelle, "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"],
+                             stdout=subprocess.PIPE, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if stop:   # beim Stoppen ffmpeg sofort beenden, auch wenn es noch auf OBS wartet (gibt den Port frei)
+            threading.Thread(target=lambda p=p: (stop.wait(), p.kill()), daemon=True).start()
+        try:
+            while not (stop and stop.is_set()):
+                roh = p.stdout.read(n)
+                if len(roh) < n:
+                    break
+                if netz:   # Lücken (OBS kurz weg) nicht wegzählen: Zeit nach der Uhr
+                    t = max(0.0, time.time() - t0 - block)
+                yield t, np.frombuffer(roh, dtype=np.float32).copy()
+                t += block
+        finally:
+            p.kill()
+        if not netz:
+            break
+        if stop:   # OBS hat aufgehört zu senden: neu lauschen
+            stop.wait(1)
+        else:
+            time.sleep(1)
 
 
 def aus_datei(pfad: Path | str, block: int = 15, tempo: float = 1.0,

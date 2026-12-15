@@ -67,9 +67,19 @@ async function einstellungenLaden() {
 
 async function mikrofoneLaden() {
   const m = await api('/api/mikrofone');
-  $('#mikro-wahl').innerHTML = '<option value="">– kein Mikrofon –</option>' + m.map(x => `<option>${esc(x)}</option>`).join('');
+  $('#mikro-wahl').innerHTML = '<option value="">– kein Mikrofon –</option>'
+    + '<option value="netzwerk">Netzwerk: OBS auf einem anderen PC sendet den Ton</option>'
+    + m.map(x => `<option>${esc(x)}</option>`).join('');
   if (E) $('#mikro-wahl').value = E.cohost.mikrofon;
+  netzHinweis();
 }
+function netzHinweis() {
+  const an = $('#mikro-wahl').value === 'netzwerk';
+  $('#netz-hinweis').hidden = !an;
+  const h = /^(localhost|127\.|\[::1\])/.test(location.hostname) ? '<IP dieses PCs>' : location.hostname;
+  if (an) $('#netz-server').textContent = 'rtmp://' + h + '/live';
+}
+$('#mikro-wahl').addEventListener('change', netzHinweis);
 $('#mikro-neu').onclick = sicher(mikrofoneLaden);
 $('#overlay-kopieren').onclick = () => { navigator.clipboard.writeText($('#overlay-url').value); meldung('Overlay-Link kopiert'); };
 $('#probe').onclick = sicher(async () => {

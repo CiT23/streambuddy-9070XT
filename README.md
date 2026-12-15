@@ -39,6 +39,15 @@ Wichtig: In OBS die Aufnahme beim Streamen mitlaufen lassen (Einstellungen → A
 
 StreamBuddy rechnet auf der Karte mit dem meisten Grafikspeicher. Spiel und OBS bleiben auf deiner Gaming-Karte, wenn die Bildschirme dort angeschlossen sind. Mit `set STREAMBUDDY_GPU=gfx1201` (AMD) oder `set STREAMBUDDY_GPU=cuda` (NVIDIA) vor der Installation lässt sich die Wahl erzwingen.
 
+## StreamBuddy auf einem eigenen PC (Dual-PC)
+
+Steckt die KI-Karte nicht in deinem Stream-PC, läuft StreamBuddy auf dem zweiten Rechner, und OBS schickt den Ton übers Netzwerk:
+
+1. Auf der Seite Co-Host bei Mikrofon „Netzwerk: OBS auf einem anderen PC sendet den Ton“ wählen.
+2. In OBS auf dem Stream-PC unter Einstellungen → Stream „Benutzerdefiniert“ wählen, Server `rtmp://<IP des StreamBuddy-PCs>/live`, Streamschlüssel `streambuddy`. Am besten in einem eigenen OBS-Profil oder zusätzlich zu Twitch mit einem Multistream-Plugin.
+3. Die Overlay-Quelle zeigt dann auf `http://<IP des StreamBuddy-PCs>:7870/overlay`.
+4. Auf dem StreamBuddy-PC in der Windows-Firewall eingehend TCP 7870 (Oberfläche, Overlay) und 1935 (Ton) für dein lokales Netz freigeben.
+
 ## Lizenz
 
 MIT. Die Modelle haben eigene Lizenzen (siehe oben).
