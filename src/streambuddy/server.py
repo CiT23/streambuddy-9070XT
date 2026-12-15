@@ -187,9 +187,12 @@ def frage(d: dict = Body(...)):
 
 
 @app.get("/api/overlay/events")
-def overlay_events(nach: int = 0):
+def overlay_events(nach: int = 0, sid: str = ""):
     s = sitzung.AKTIV
-    return s.events(nach) if s else []
+    if not s:
+        return {"sid": "", "events": []}
+    # neue Sitzung: Nummern fangen wieder bei 1 an, also alles ab Anfang schicken
+    return {"sid": s.id, "events": s.events(nach if sid == s.id else 0)}
 
 
 @app.get("/api/overlay/stil")

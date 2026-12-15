@@ -31,14 +31,17 @@
 </div>
 <audio id="ton"></audio>
 <script>
-  let zuletzt = -1, warte = [], laeuft = false, dauer = 4;
+  let zuletzt = -1, sid = null, warte = [], laeuft = false, dauer = 4;
   const k = document.getElementById('karte'), ton = document.getElementById('ton');
   async function holen() {
     try {
-      const r = await fetch('/api/overlay/events?nach=' + Math.max(0, zuletzt));
-      const neu = await r.json();
+      const r = await fetch('/api/overlay/events?nach=' + Math.max(0, zuletzt) + '&sid=' + encodeURIComponent(sid || ''));
+      const d = await r.json();
+      const neu = d.events;
       // beim Öffnen der Quelle nichts Altes nachholen
-      if (zuletzt < 0) { zuletzt = neu.reduce((m, e) => Math.max(m, e.id), 0); return; }
+      if (zuletzt < 0) { sid = d.sid; zuletzt = neu.reduce((m, e) => Math.max(m, e.id), 0); return; }
+      // neuer Stream in StreamBuddy: Zählung beginnt neu
+      if (d.sid !== sid) { sid = d.sid; zuletzt = 0; }
       for (const e of neu) { zuletzt = Math.max(zuletzt, e.id); warte.push(e); }
     } catch (e) {}
     if (!laeuft && warte.length) zeigen(warte.shift());
