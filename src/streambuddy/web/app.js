@@ -81,7 +81,13 @@ function netzHinweis() {
 }
 $('#mikro-wahl').addEventListener('change', netzHinweis);
 $('#mikro-neu').onclick = sicher(mikrofoneLaden);
-$('#overlay-kopieren').onclick = () => { navigator.clipboard.writeText($('#overlay-url').value); meldung('Overlay-Link kopiert'); };
+$('#overlay-kopieren').onclick = async () => {
+  const feld = $('#overlay-url');
+  // Über das Netzwerk (http://IP:7870) gibt es navigator.clipboard nicht, dann der alte Weg
+  try { await navigator.clipboard.writeText(feld.value); }
+  catch { feld.select(); document.execCommand('copy'); }
+  meldung('Overlay-Link kopiert');
+};
 $('#probe').onclick = sicher(async () => {
   $('#probe').disabled = true; $('#probe').textContent = 'Spricht …';
   try {
