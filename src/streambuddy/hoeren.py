@@ -11,7 +11,7 @@ from typing import Iterator
 
 import numpy as np
 
-from . import config, sperre
+from . import aufnahme, config, sperre
 
 SR = 16000
 # Ton über das Netzwerk: OBS auf einem anderen PC streamt an StreamBuddy (rtmp://<IP dieses PCs>/live, Schlüssel
@@ -93,7 +93,7 @@ def audio_laden(pfad: Path | str, start: float = 0.0, dauer: float | None = None
     cmd = ["ffmpeg", "-v", "error", "-nostdin"]
     if start:
         cmd += ["-ss", f"{start:.3f}"]
-    cmd += ["-i", str(pfad)]
+    cmd += aufnahme.eingang(pfad)
     if dauer:
         cmd += ["-t", f"{dauer:.3f}"]
     cmd += ["-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "-"]

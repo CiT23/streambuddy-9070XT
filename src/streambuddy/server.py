@@ -12,7 +12,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, cutter, gpu, hoeren, jobs, llm, marker, render, sitzung, stimmen
+from . import aufnahme as aufn, config, cutter, gpu, hoeren, jobs, llm, marker, render, sitzung, stimmen
 
 WEB = Path(__file__).parent / "web"
 app = FastAPI(title="StreamBuddy")
@@ -148,7 +148,8 @@ def stream_stop(d: dict = Body(default={})):
     return {"ok": True, "job": _cutter_job(aufnahme, s.ordner, warten=15)}
 
 
-def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0, marker_wahl: str = "auto") -> dict:
+def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0, marker_wahl: str = "auto", marker_datei: str = "",
+                teile_suchen: bool = True) -> dict:
     s_meta = ordner / "sitzung.json"
     if s_meta.exists():
         m = json.loads(s_meta.read_text(encoding="utf-8"))
@@ -157,13 +158,16 @@ def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0, marker_wahl: str 
 
     def lauf(fortschritt):
         time.sleep(warten)
-        return [str(p) for p in cutter.ausfuehren(aufnahme, ordner, ordner / "shorts", fortschritt, marker_wahl)]
-    return jobs.neu("cutter", f"Shorts aus {aufnahme.name}", lauf, sitzung=ordner.name)
+        # erst nach dem Warten: Vorher schreibt OBS noch am letzten Teil
+        quelle = aufn.verbinden(aufn.teile(aufnahme), ordner) if teile_suchen else aufnahme
+        return [str(p) for p in cutter.ausfuehren(quelle, ordner, ordner / "shorts", fortschritt, marker_wahl,
+                                                      marker_datei)]
+    return jobs.neu("cutter", f"Shorts aus {aufn.lesen(aufnahme)[0][0].name if aufnahme.suffix == aufn.ENDUNG else aufnahme.name}", lauf, sitzung=ordner.name)
 
 
-@app.get("/api/marker/streams")
-def marker_streams():
-    return marker.streams(config.einstellungen()["cutter"]["marker_ordner"])
+@app.get("/api/marker/dateien")
+def marker_dateien():
+    return marker.dateien(config.einstellungen()["cutter"]["marker_ordner"])
 
 
 @app.post("/api/cutter/start")
@@ -174,6 +178,8 @@ def cutter_start(d: dict = Body(...)):
     wahl = d.get("marker") or "auto"
     # vor dem Anlegen prüfen, damit eine falsche Eingabe keinen leeren Stream hinterlässt
     marker.fuer_aufnahme("", aufnahme, 0, wahl)
+    teile = aufn.teile(aufnahme) if d.get("teile", True) else [aufnahme]
+    aufn.dauer(aufnahme)   # meldet unlesbare Dateien
     if d.get("sitzung"):
         ordner = config.SITZUNGEN / Path(d["sitzung"]).name
     else:
@@ -182,8 +188,10 @@ def cutter_start(d: dict = Body(...)):
         (ordner / "sitzung.json").write_text(json.dumps({"id": ordner.name, "titel": aufnahme.stem, "start": time.time(),
                                                          "ende": time.time(), "aufnahme": str(aufnahme), "test": True},
                                                         ensure_ascii=False), encoding="utf-8")
-    n = len(cutter.marker_laden(ordner, aufnahme, render.dauer(aufnahme), wahl))
-    return {**_cutter_job(aufnahme, ordner, marker_wahl=wahl), "marker": n}
+    quelle, csv = aufn.verbinden(teile, ordner), d.get("marker_datei") or ""
+    n = len(cutter.marker_laden(ordner, quelle, aufn.dauer(quelle), wahl, csv))
+    return {**_cutter_job(quelle, ordner, marker_wahl=wahl, marker_datei=csv, teile_suchen=False), "marker": n,
+            "teile": len(teile)}
 
 
 @app.post("/api/frage")
@@ -215,7 +223,7 @@ def overlay_stil():
 def _short_info(o: Path, sid: str) -> dict:
     s = json.loads((o / "short.json").read_text(encoding="utf-8"))
     v = s.get("version", 0)
-    return {"sitzung": sid, "nr": o.name, "titel": s["titel"], "grund": s["grund"], "punkte": s["punkte"],
+    return {"sitzung": sid, "nr": o.name, "titel": s["titel"], "grund": s["grund"], "punkte": s["punkte"], "marker": s.get("marker"),
             "dauer": round(s["ende"] - s["start"], 1), "gerendert": s.get("gerendert", False),
             "video": f"/media/sitzungen/{sid}/shorts/{o.name}/short.mp4?v={v}" if (o / "short.mp4").exists() else None,
             "clip": f"/media/sitzungen/{sid}/shorts/{o.name}/clip.mp4"}

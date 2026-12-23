@@ -237,28 +237,39 @@ async function shortsLaden(id) {
   $('#shorts-titel').textContent = `${liste.length} Shorts`;
   $('#shorts-raster').innerHTML = liste.length ? liste.map(s => `<div class="short-karte">
       ${s.video && s.gerendert ? `<video src="${s.video}" controls preload="metadata"></video>` : '<div class="platzhalter">wird gerendert …</div>'}
-      <div class="text"><b>${esc(s.titel)}</b><small>${s.dauer} s · ${s.punkte}/10</small><small>${esc(s.grund)}</small></div>
-      <div class="zeile"><button data-nr="${s.nr}" class="bearbeiten">Bearbeiten</button>${s.video ? `<a class="knopf zweit" href="${s.video}" download="${esc(s.titel)}.mp4">Download</a>` : ''}</div></div>`).join('')
+      <div class="text">${s.marker != null ? '<small style="color:var(--gelb)">⚑ Dein Marker</small>' : ''}<b>${esc(s.titel)}</b><small>${s.dauer} s · ${s.punkte}/10</small><small>${esc(s.grund)}</small></div>
+      <div class="zeile"><button data-nr="${s.nr}" class="bearbeiten">Bearbeiten</button>${s.video ? `<a class="knopf zweit" href="${s.video}" download="${esc(s.titel)}.mp4">Download</a>` : ''}${s.marker != null ? `<a class="knopf zweit" href="${s.clip}" download="${esc(s.titel)} (Querformat).mp4" title="Der Moment im Originalbild, mit einigen Sekunden davor und danach">Querformat</a>` : ''}</div></div>`).join('')
     : '<div class="leer">Hier entstehen gleich die Shorts. Der Fortschritt steht unten.</div>';
   $$('.bearbeiten').forEach(b => b.onclick = () => editorOeffnen(id, b.dataset.nr));
 }
 $('#shorts-ordner').onclick = sicher(() => api('/api/ordner', { pfad: `sitzungen/${aktiveSitzung}/shorts` }));
+let markerDateien = [];
 async function markerLaden() {
-  const sel = $('#marker-wahl'), alt = sel.value, s = await api('/api/marker/streams');
+  const sel = $('#marker-datei'), alt = sel.value, tag = t => new Date(t * 1000).toLocaleDateString('de-DE');
+  markerDateien = await api('/api/marker/dateien');
+  sel.innerHTML = '<option value="">alle Dateien im Ordner</option>' + markerDateien.map(d =>
+    `<option value="${esc(d.datei)}">${esc(d.datei)} (${d.marker} Marker, ${tag(d.von)}${tag(d.von) === tag(d.bis) ? '' : ' bis ' + tag(d.bis)})</option>`).join('');
+  if ([...sel.options].some(o => o.value === alt)) sel.value = alt;
+  markerStreams();
+}
+function markerStreams() {
+  const sel = $('#marker-wahl'), alt = sel.value, datei = $('#marker-datei').value, zahl = {};
+  markerDateien.filter(d => !datei || d.datei === datei).forEach(d => d.streams.forEach(x => { zahl[x.start] = (zahl[x.start] || 0) + x.marker; }));
   sel.innerHTML = '<option value="auto">automatisch zuordnen</option>'
-    + s.map(x => `<option value="stream:${esc(x.start)}">Stream vom ${esc(x.start)} (${x.marker} Marker)</option>`).join('')
+    + Object.keys(zahl).sort().reverse().map(x => `<option value="stream:${esc(x)}">Stream vom ${esc(x)} (${zahl[x]} Marker)</option>`).join('')
     + '<option value="beginn">Beginn des Videos selbst angeben</option><option value="ohne">ohne Marker</option>';
   if ([...sel.options].some(o => o.value === alt)) sel.value = alt;
+  $('#marker-beginn').hidden = sel.value !== 'beginn';
 }
-
+$('#marker-datei').onchange = markerStreams;
 $('#marker-wahl').onchange = () => { $('#marker-beginn').hidden = $('#marker-wahl').value !== 'beginn'; };
 markerLaden().catch(() => {});
 $('#datei-schneiden').onsubmit = sicher(async ev => {
   ev.preventDefault();
   const f = ev.target, wahl = f.marker.value;
-  const j = await api('/api/cutter/start', { aufnahme: f.aufnahme.value, marker: wahl === 'beginn' ? 'beginn:' + f.beginn.value : wahl });
+  const j = await api('/api/cutter/start', { aufnahme: f.aufnahme.value, teile: f.teile.checked, marker_datei: f.marker_datei.value, marker: wahl === 'beginn' ? 'beginn:' + f.beginn.value : wahl });
   aktiveSitzung = j.sitzung;
-  meldung(`Der Cutter läuft${j.marker ? ` und nutzt ${j.marker} Marker` : wahl === 'ohne' ? '' : ', es gibt aber keine passenden Marker'}. Die Shorts erscheinen hier, sobald sie fertig sind.`);
+  meldung(`Der Cutter läuft${j.teile > 1 ? ` mit ${j.teile} zusammengefügten Teilen` : ''}${j.marker ? ` und nutzt ${j.marker} Marker` : wahl === 'ohne' ? '' : ', es gibt aber keine passenden Marker'}. Die Shorts erscheinen hier, sobald sie fertig sind.`);
   sitzungenLaden(); shortsLaden(j.sitzung);
 });
 

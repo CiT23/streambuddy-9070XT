@@ -139,15 +139,6 @@ def groesse(video: Path) -> tuple[int, int]:
     return int(d["width"]), int(d["height"])
 
 
-def dauer(video: Path) -> float:
-    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
-                       capture_output=True, text=True, **_NOWIN)
-    try:
-        return float(r.stdout.strip())
-    except ValueError:
-        raise ValueError(f"Keine lesbare Videodatei: {video.name}")
-
-
 def rendern(ordner: Path, fortschritt=None) -> Path:
     s = json.loads((ordner / "short.json").read_text(encoding="utf-8"))
     clip = ordner / "clip.mp4"

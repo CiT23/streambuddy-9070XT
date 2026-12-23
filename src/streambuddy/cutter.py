@@ -5,15 +5,14 @@ Ablauf:
 2. Lautstärke und Chat werden pro 20 Sekunden zu einer Zeitleiste zusammengefasst.
 3. Gemma bewertet die Zeitleiste in Abschnitten von ca. 15 Minuten. Gibt man ihm den ganzen Stream auf
    einmal, wählt es fast nur Momente vom Anfang.
-   Eigene Marker aus OBS (marker.py) schaut es sich einzeln an; sie kommen vor allen anderen dran.
+   Eigene Marker aus OBS (marker.py) schaut es sich einzeln an; jeder wird ein Short, zusätzlich zur eingestellten Anzahl.
 4. Optional schaut Gemma sich je drei Bilder pro Kandidat an.
-5. Die besten Momente ohne Überschneidung werden als Ordner mit clip.mp4 und short.json angelegt und gerendert.
+5. Alle Marker und dazu die besten Momente ohne Überschneidung werden als Ordner mit clip.mp4 und short.json angelegt und gerendert.
 """
 from __future__ import annotations
 
 import base64
 import json
-import os
 import re
 import subprocess
 from pathlib import Path
@@ -21,7 +20,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import config, hoeren, llm, marker, render, sitzung as stream
+from . import aufnahme as aufn, config, hoeren, llm, marker, render, sitzung as stream
 
 FENSTER = 20
 PUFFER = 8          # Sekunden Rohmaterial vor und nach dem Short, damit man im Editor trimmen kann
@@ -52,7 +51,7 @@ def chat_laden(sitzung: Path | None, aufnahme: Path) -> list[tuple[float, str, s
         return []
     meta = json.loads((sitzung / "sitzung.json").read_text(encoding="utf-8"))
     # Chatzeit zählt ab Sitzungsstart, die Aufnahme ab ihrem Anlegen durch OBS
-    versatz = meta["start"] - os.path.getctime(aufnahme) if not meta.get("test") else 0.0
+    versatz = meta["start"] - aufn.angelegt(aufnahme) if not meta.get("test") else 0.0
     out = []
     for z in (sitzung / "chat.jsonl").read_text(encoding="utf-8").splitlines():
         if z.strip():
@@ -180,7 +179,7 @@ Themen geht: {c['tabus']}. {sprache}
 def frames(video: Path, zeiten: list[float], breite: int = 640) -> list[str]:
     out = []
     for t in zeiten:
-        r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t:.2f}", "-i", str(video), "-frames:v", "1",
+        r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{t:.2f}", *aufn.eingang(video), "-frames:v", "1",
                             "-vf", f"scale={breite}:-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "4", "-"],
                            capture_output=True, **_NOWIN)
         if r.stdout:
@@ -200,14 +199,17 @@ def bild_check(video: Path, k: dict) -> dict:
 
 
 def auswaehlen(kand: list[dict], n: int) -> list[dict]:
-    # Eigene Marker zuerst: Der Streamer hat selbst gedrückt, das zählt mehr als die Punkte der KI
-    kand = sorted(kand, key=lambda k: ("marker" not in k, -k["gesamt"]))
+    """Alle Marker, dazu bis zu n Momente der KI, die sich mit nichts überschneiden."""
+    kand = sorted(kand, key=lambda k: -k["gesamt"])
     raus = []
-    for k in kand:
-        if all(k["e"] <= r["a"] or k["a"] >= r["e"] for r in raus):
+    for k in kand:   # Marker dürfen sich etwas überschneiden; zeigen zwei fast dasselbe, reicht einer
+        if "marker" in k and all(min(k["e"], r["e"]) - max(k["a"], r["a"]) < (k["e"] - k["a"]) / 2 for r in raus):
             raus.append(k)
-        if len(raus) == n:
-            break
+    frei = n
+    for k in kand:
+        if frei and "marker" not in k and all(k["e"] <= r["a"] or k["a"] >= r["e"] for r in raus):
+            raus.append(k)
+            frei -= 1
     return sorted(raus, key=lambda k: k["a"])
 
 
@@ -221,7 +223,7 @@ def short_anlegen(aufnahme: Path, k: dict, nr: int, ziel: Path, e: dict) -> Path
     enc = render.encoder()
     h264 = ["-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "18", "-qp_p", "20"] if "amf" in enc[1] else \
         ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", "19"] if "nvenc" in enc[1] else ["-c:v", "libx264", "-crf", "18"]
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-ss", f"{von:.3f}", "-i", str(aufnahme),
+    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-nostdin", "-ss", f"{von:.3f}", *aufn.eingang(aufnahme),
                         "-t", f"{bis - von:.3f}", "-vf", "setsar=1", *h264, "-c:a", "aac", "-b:a", "192k",
                         "-movflags", "+faststart", str(clip)], capture_output=True, text=True, errors="replace", **_NOWIN)
     if r.returncode != 0:
@@ -229,7 +231,7 @@ def short_anlegen(aufnahme: Path, k: dict, nr: int, ziel: Path, e: dict) -> Path
     woerter = hoeren.transkribieren(hoeren.audio_laden(clip), woerter=True, batch=4)
     lay = e["layouts"].get(e["cutter"]["layout"]) or next(iter(e["layouts"].values()))
     s = {
-        "titel": k["titel"], "grund": k["grund"], "punkte": k["punkte"], "bild_punkte": k.get("bild_punkte"),
+        "titel": k["titel"], "grund": k["grund"], "punkte": k["punkte"], "bild_punkte": k.get("bild_punkte"), "marker": k.get("marker"),
         "aufnahme": str(aufnahme), "aufnahme_von": von, "start": k["a"] - von, "ende": k["e"] - von,
         "layout": e["cutter"]["layout"], "ebenen": json.loads(json.dumps(lay["ebenen"])),
         "hintergrund": "unschaerfe", "hook": {"an": bool(e["cutter"]["hook"]), "text": k["hook"]},
@@ -240,16 +242,19 @@ def short_anlegen(aufnahme: Path, k: dict, nr: int, ziel: Path, e: dict) -> Path
     return ordner
 
 
-def marker_laden(sitzung: Path | None, aufnahme: Path, dauer: float, wahl: str = "auto") -> list[dict]:
+def marker_laden(sitzung: Path | None, aufnahme: Path, dauer: float, wahl: str = "auto",
+                 datei: str = "") -> list[dict]:
     beginn = None
     if sitzung and (sitzung / "sitzung.json").exists():
         if not json.loads((sitzung / "sitzung.json").read_text(encoding="utf-8")).get("test"):
-            beginn = os.path.getctime(aufnahme)   # wie beim Chat: von OBS angelegt, als die Aufnahme begann
-    return marker.fuer_aufnahme(config.einstellungen()["cutter"]["marker_ordner"], aufnahme, dauer, wahl, beginn)
+            beginn = aufn.angelegt(aufnahme)   # wie beim Chat: von OBS angelegt, als die Aufnahme begann
+    return marker.fuer_aufnahme(config.einstellungen()["cutter"]["marker_ordner"], aufnahme, dauer, wahl, beginn,
+                                datei)
 
 
 def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
-               fortschritt: Callable[[float, str], None] = lambda p, t: None, marker_wahl: str = "auto") -> list[Path]:
+               fortschritt: Callable[[float, str], None] = lambda p, t: None, marker_wahl: str = "auto",
+               marker_datei: str = "") -> list[Path]:
     """Ganzer Lauf. ziel ist der Ordner, in dem die Shorts angelegt werden (meist <sitzung>/shorts)."""
     e = config.einstellungen()
     c, a = e["cutter"], e["allgemein"]
@@ -282,7 +287,7 @@ def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
             if 0 <= k["a"] < k["e"]:
                 kand.append(k)
 
-    eigene = marker_laden(sitzung, aufnahme, dauer, marker_wahl)
+    eigene = marker_laden(sitzung, aufnahme, dauer, marker_wahl, marker_datei)
     for i, m in enumerate(eigene):
         fortschritt(0.55, f"Deine Marker ansehen ({i + 1}/{len(eigene)})")
         try:
@@ -333,6 +338,6 @@ def neueste_aufnahme(ordner: str, seit: float) -> Path | None:
     """Die OBS-Aufnahme, die nach `seit` angelegt wurde (mkv, mp4, mov, flv)."""
     if not ordner or not Path(ordner).is_dir():
         return None
-    dateien = [p for p in Path(ordner).iterdir() if p.suffix.lower() in (".mkv", ".mp4", ".mov", ".flv")
+    dateien = [p for p in Path(ordner).iterdir() if p.suffix.lower() in aufn.VIDEOS
                and p.stat().st_mtime >= seit - 60]
     return max(dateien, key=lambda p: p.stat().st_size) if dateien else None

@@ -34,7 +34,7 @@ Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberflä
 1. **Co-Host:** Namen vergeben, Stimme wählen (Probehören), deinen Twitch-Kanal und das Mikrofon mit deiner Stimme eintragen.
 2. **Overlay:** In OBS eine Browserquelle mit `http://127.0.0.1:7870/overlay` anlegen (1920×1080, „Audio über OBS steuern“ an). Dort erscheinen Frage und Antwort, und die Stimme kommt über diese Quelle in deinen Stream.
 3. **Cutter:** OBS-Aufnahmeordner eintragen. Unter „Layout“ ein Standbild aus einer Aufnahme laden und die Ausschnitte für Facecam und Spiel aufziehen.
-   Nutzt du das OBS-Skript [Local Stream Marker](https://github.com/honganqi/OBS-Local-Stream-Marker), trag den Ordner mit den CSVs ein: Deine Marker werden dann bevorzugt geschnitten.
+   Nutzt du das OBS-Skript [Local Stream Marker](https://github.com/honganqi/OBS-Local-Stream-Marker), trag den Ordner mit den CSVs ein: Jeder Marker wird dann ein eigenes Short, zusätzlich zur eingestellten Anzahl. Teilt OBS die Aufnahme automatisch auf, setzt der Cutter die Teile selbst wieder zusammen.
 4. **Stream:** Auf der Seite Start „Stream starten“ drücken. Zuschauer fragen mit `!frage …` oder `@Name …`. Nach „Stream beenden“ schneidet der Cutter die Aufnahme, und die Shorts liegen auf der Seite Shorts.
 
 Wichtig: In OBS die Aufnahme beim Streamen mitlaufen lassen (Einstellungen → Ausgabe), sonst hat der Cutter nichts zu schneiden.
