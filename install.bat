@@ -30,7 +30,7 @@ echo  =============================================
 echo   StreamBuddy Installation
 echo  =============================================
 echo.
-echo  Benoetigt: Grafikkarte mit 32 GB Grafikspeicher, 32 GB RAM,
+echo  Benoetigt: Grafikkarte mit mindestens 16 GB Grafikspeicher, 32 GB RAM,
 echo  etwa 25 GB freien Speicher und eine Internetverbindung.
 echo  Ordner: %CD%
 echo.
@@ -52,7 +52,7 @@ if "%TORCH%"=="none" (
     goto :fail
 )
 echo  Grafikkarte: %GPUNAME%
-if not "%GPUGB%"=="0" if %GPUGB% LSS 30 echo  [WARNUNG] Die Karte hat nur %GPUGB% GB Grafikspeicher. StreamBuddy braucht 32 GB fuer Gemma 27B mit langem Kontext.
+if not "%GPUGB%"=="0" if %GPUGB% LSS 30 echo  [HINWEIS] %GPUGB% GB Grafikspeicher: StreamBuddy waehlt ein passendes, kleineres Gemma.
 
 rem --- Python-Umgebung ----------------------------------------------
 echo.
@@ -60,7 +60,9 @@ echo  [1/3] Python-Umgebung einrichten ...
 if not exist ".venv\Scripts\python.exe" uv venv --python 3.12 .venv || goto :fail
 if "%TORCH%"=="rocm" (
     rem AMDs PyTorch mit ROCm fuer Windows, passend zur GPU-Familie
-    uv pip install --python .venv\Scripts\python.exe --index-url https://stable.repo.amd.com/rocm/whl-next/ "torch[device-%GFX%]" torchvision || goto :fail
+    rem Mit pip statt uv: uv ab 0.14 lehnt AMDs Paket rocm-sdk-core ab ^(Befehlsname "amdclang++"^)
+    uv pip install --python .venv\Scripts\python.exe pip || goto :fail
+    .venv\Scripts\python.exe -m pip install --disable-pip-version-check --cache-dir "%~dp0.cache\pip" --index-url https://stable.repo.amd.com/rocm/whl-next/ "torch[device-%GFX%]" torchvision || goto :fail
 ) else (
     uv pip install --python .venv\Scripts\python.exe --index-url https://download.pytorch.org/whl/cu128 torch torchvision || goto :fail
 )
@@ -74,7 +76,7 @@ set "ROCM_SDK_TARGET_FAMILY=custom"
 rem --- Modelle ------------------------------------------------------
 echo.
 echo  [2/3] llama.cpp und KI-Modelle laden (ca. 20 GB, je nach Leitung 10 bis 40 Minuten) ...
-.venv\Scripts\python.exe -m streambuddy.download %TORCH% || goto :fail
+.venv\Scripts\python.exe -m streambuddy.download %TORCH% %GPUGB% || goto :fail
 
 rem --- Startdatei ---------------------------------------------------
 > "streambuddy.cmd" echo @echo off

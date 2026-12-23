@@ -32,6 +32,20 @@ def _modell():
     return _asr
 
 
+def kleine_karte() -> bool:
+    import torch
+
+    return torch.cuda.get_device_properties(0).total_memory < 20 * 2 ** 30
+
+
+def _stapel(batch: int, woerter: bool) -> int:
+    """Kleinere Stapel auf Karten unter 20 GB, damit Gemma daneben Platz hat. Gemessen auf einer RX 9070 XT:
+    8 Blöcke brauchen in der Spitze 3,9 GB, 4 nur 2,6 GB. Wort-Zeitstempel kosten schon einzeln 5,3 GB."""
+    if not kleine_karte():
+        return batch
+    return 1 if woerter else min(batch, 4)
+
+
 def _sprache() -> str:
     return config.einstellungen()["allgemein"]["sprache"]
 
@@ -55,10 +69,16 @@ def _sauber(seg: list[dict]) -> list[dict]:
 
 def transkribieren(pcm: np.ndarray, woerter: bool = False, batch: int = 8) -> list[dict]:
     """Liefert Abschnitte (oder mit woerter=True einzelne Wörter) mit start, ende, text in Sekunden."""
+    import torch
+
     with _lock, sperre.KARTE:
-        out = _modell()({"raw": pcm, "sampling_rate": SR}, return_timestamps="word" if woerter else True,
-                        chunk_length_s=30, batch_size=batch,
-                        generate_kwargs={"language": _sprache(), "task": "transcribe"})
+        try:
+            out = _modell()({"raw": pcm, "sampling_rate": SR}, return_timestamps="word" if woerter else True,
+                            chunk_length_s=30, batch_size=_stapel(batch, woerter),
+                            generate_kwargs={"language": _sprache(), "task": "transcribe"})
+        finally:
+            if woerter or batch > 1:   # nach dem Cutter; beim Mithören (batch=1) lohnt es sich nicht
+                torch.cuda.empty_cache()   # PyTorch behält den Speicher sonst, und Gemma wird ausgelagert
     seg = []
     for ch in out["chunks"]:
         a, e = ch["timestamp"]

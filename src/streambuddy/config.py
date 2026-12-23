@@ -22,9 +22,13 @@ SITZUNGEN = DATA / "sitzungen"    # je Stream ein Ordner: Transkript, Chat, Antw
 JOBS = DATA / "jobs"
 PYTHON = Path(sys.executable)
 
-# Gemma 3 27B (QAT, 4 Bit) versteht Text und Bilder. Lizenz: Gemma Terms of Use
-GEMMA = MODELS / "gemma-3-27b-it-qat-Q4_0.gguf"
-GEMMA_MMPROJ = MODELS / "mmproj-gemma-3-27b-f16.gguf"
+# Gemma 3 (QAT, 4 Bit) versteht Text und Bilder. Lizenz: Gemma Terms of Use
+# Größe -> (Repo, Modelldatei, Bilddatei im Repo, Bilddatei lokal). Welche läuft, steht in allgemein.modell.
+GEMMA_MODELLE = {
+    g: (f"ggml-org/gemma-3-{g}-it-qat-GGUF", f"gemma-3-{g}-it-qat-Q4_0.gguf",
+        f"mmproj-model-f16-{g.upper()}.gguf", f"mmproj-gemma-3-{g}-f16.gguf")
+    for g in ("27b", "12b", "4b")
+}
 WHISPER = "openai/whisper-large-v3-turbo"   # MIT, landet im HF-Cache
 
 STANDARD_PERSONA = (
@@ -36,7 +40,8 @@ STANDARD = {
     "allgemein": {
         "streamer": "dem Streamer",
         "sprache": "de",                 # Sprache von Whisper und den Antworten: de, en
-        "kontext": 65536,                # Token für Gemma (64k = ca. 21 GB Grafikspeicher)
+        "modell": "27b",                 # Gemma-Größe: 27b (ab 24 GB), 12b (16 GB), 4b (wenn ein Spiel mitläuft)
+        "kontext": 65536,                # Token für Gemma (27b mit 64k = ca. 21 GB Grafikspeicher)
         "aufnahme_ordner": "",           # OBS-Aufnahmeordner, daraus nimmt der Cutter nach dem Stream die Aufnahme
     },
     "cohost": {
@@ -63,6 +68,7 @@ STANDARD = {
         "tabus": "Schimpfwörter, Anzügliches, Beleidigungen, Politik, Religion, Alkohol",
         "wunsch": "",                    # eigene Hinweise an die KI, z. B. "lieber Clutches als Talk"
         "bildcheck": True,
+        "marker_ordner": "",             # Ordner mit den CSVs des OBS-Skripts „Local Stream Marker“
         "stil": {
             "schrift": "Arial Black",
             "groesse": 92,
@@ -122,6 +128,23 @@ def speichern(e: dict) -> dict:
     with _lock:
         (DATA / "einstellungen.json").write_text(json.dumps(e, ensure_ascii=False, indent=2), encoding="utf-8")
     return e
+
+
+def gemma_dateien(modell: str | None = None) -> tuple[Path, Path]:
+    """Modell- und Bilddatei der eingestellten (oder angegebenen) Gemma-Größe."""
+    _, datei, _, mmproj = GEMMA_MODELLE[modell or einstellungen()["allgemein"]["modell"]]
+    return MODELS / datei, MODELS / mmproj
+
+
+def passend(gb: float) -> tuple[str, int]:
+    """Gemma-Größe und Kontext, die zum Grafikspeicher passen (0 = unbekannt)."""
+    if gb == 0 or gb >= 30:
+        return "27b", 65536
+    if gb >= 22:
+        return "27b", 16384
+    if gb >= 15:
+        return "12b", 16384
+    return "4b", 16384
 
 
 def ensure_dirs() -> None:

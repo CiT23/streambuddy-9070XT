@@ -15,10 +15,11 @@ Status: im Aufbau (Beta).
 ## Voraussetzungen
 
 - Grafikkarte mit 32 GB Grafikspeicher (getestet: AMD Radeon AI PRO R9700). Mit 24 GB geht es mit kleinerem Kontext (Seite Cutter → Kontext 16k).
+- Mit 16 GB (z. B. RX 9070 XT) wählt die Installation Gemma 12B mit 16k Kontext. Läuft das Spiel auf derselben Karte, auf der Seite Cutter → Gemma-Größe 4B einstellen und StreamBuddy neu starten.
 - 32 GB RAM, etwa 25 GB freier Speicher
 - OBS Studio für Stream und Aufnahme
 
-Modelle: Gemma 3 27B QAT (Gemma Terms of Use) für Text und Bilder, Whisper large-v3-turbo (MIT) für die Sprache, Piper-Stimmen für den Co-Host. Alles läuft offline auf deinem PC, nichts geht in die Cloud.
+Modelle: Gemma 3 QAT (27B, 12B oder 4B) (Gemma Terms of Use) für Text und Bilder, Whisper large-v3-turbo (MIT) für die Sprache, Piper-Stimmen für den Co-Host. Alles läuft offline auf deinem PC, nichts geht in die Cloud.
 
 ## Installation (Windows 10/11)
 
@@ -31,6 +32,7 @@ Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberflä
 1. **Co-Host:** Namen vergeben, Stimme wählen (Probehören), deinen Twitch-Kanal und das Mikrofon mit deiner Stimme eintragen.
 2. **Overlay:** In OBS eine Browserquelle mit `http://127.0.0.1:7870/overlay` anlegen (1920×1080, „Audio über OBS steuern“ an). Dort erscheinen Frage und Antwort, und die Stimme kommt über diese Quelle in deinen Stream.
 3. **Cutter:** OBS-Aufnahmeordner eintragen. Unter „Layout“ ein Standbild aus einer Aufnahme laden und die Ausschnitte für Facecam und Spiel aufziehen.
+   Nutzt du das OBS-Skript [Local Stream Marker](https://github.com/honganqi/OBS-Local-Stream-Marker), trag den Ordner mit den CSVs ein: Deine Marker werden dann bevorzugt geschnitten.
 4. **Stream:** Auf der Seite Start „Stream starten“ drücken. Zuschauer fragen mit `!frage …` oder `@Name …`. Nach „Stream beenden“ schneidet der Cutter die Aufnahme, und die Shorts liegen auf der Seite Shorts.
 
 Wichtig: In OBS die Aufnahme beim Streamen mitlaufen lassen (Einstellungen → Ausgabe), sonst hat der Cutter nichts zu schneiden.

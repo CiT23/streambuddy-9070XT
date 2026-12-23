@@ -26,7 +26,7 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 $$('nav button').forEach(b => b.onclick = () => {
   $$('nav button').forEach(x => x.classList.toggle('aktiv', x === b));
   $$('.tab').forEach(t => t.classList.toggle('aktiv', t.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab === 'shorts') sitzungenLaden();
+  if (b.dataset.tab === 'shorts') { sitzungenLaden(); markerLaden().catch(() => {}); }
   if (b.dataset.tab === 'cutter') layoutZeichnen();
 });
 
@@ -109,7 +109,7 @@ async function statusHolen() {
   }
   const llm = s.llm.zustand;
   $('#st-llm').className = 'punkt ' + (llm === 'bereit' ? 'gruen' : llm === 'startet' ? 'gelb' : 'rot');
-  $('#st-llm-txt').textContent = { bereit: `Gemma bereit (${s.llm.backend})`, startet: 'Gemma lädt …', aus: 'Gemma aus', fehlt: 'Gemma fehlt', fehler: 'Gemma: Fehler' }[llm] || llm;
+  $('#st-llm-txt').textContent = { bereit: `Gemma ${(s.llm.modell || '').toUpperCase()} bereit (${s.llm.backend})`, startet: 'Gemma lädt …', aus: 'Gemma aus', fehlt: 'Gemma fehlt', fehler: 'Gemma: Fehler' }[llm] || llm;
   if (s.llm.fehler) $('#st-llm-txt').title = s.llm.fehler;
   $('#st-enc').className = 'punkt ' + (s.encoder ? 'gruen' : 'gelb');
   $('#st-enc-txt').textContent = s.encoder ? `Encoder ${s.encoder}` : 'Encoder wird geprüft …';
@@ -243,10 +243,22 @@ async function shortsLaden(id) {
   $$('.bearbeiten').forEach(b => b.onclick = () => editorOeffnen(id, b.dataset.nr));
 }
 $('#shorts-ordner').onclick = sicher(() => api('/api/ordner', { pfad: `sitzungen/${aktiveSitzung}/shorts` }));
+async function markerLaden() {
+  const sel = $('#marker-wahl'), alt = sel.value, s = await api('/api/marker/streams');
+  sel.innerHTML = '<option value="auto">automatisch zuordnen</option>'
+    + s.map(x => `<option value="stream:${esc(x.start)}">Stream vom ${esc(x.start)} (${x.marker} Marker)</option>`).join('')
+    + '<option value="beginn">Beginn des Videos selbst angeben</option><option value="ohne">ohne Marker</option>';
+  if ([...sel.options].some(o => o.value === alt)) sel.value = alt;
+}
+
+$('#marker-wahl').onchange = () => { $('#marker-beginn').hidden = $('#marker-wahl').value !== 'beginn'; };
+markerLaden().catch(() => {});
 $('#datei-schneiden').onsubmit = sicher(async ev => {
   ev.preventDefault();
-  const j = await api('/api/cutter/start', { aufnahme: ev.target.aufnahme.value });
-  aktiveSitzung = j.sitzung; meldung('Der Cutter läuft. Die Shorts erscheinen hier, sobald sie fertig sind.');
+  const f = ev.target, wahl = f.marker.value;
+  const j = await api('/api/cutter/start', { aufnahme: f.aufnahme.value, marker: wahl === 'beginn' ? 'beginn:' + f.beginn.value : wahl });
+  aktiveSitzung = j.sitzung;
+  meldung(`Der Cutter läuft${j.marker ? ` und nutzt ${j.marker} Marker` : wahl === 'ohne' ? '' : ', es gibt aber keine passenden Marker'}. Die Shorts erscheinen hier, sobald sie fertig sind.`);
   sitzungenLaden(); shortsLaden(j.sitzung);
 });
 

@@ -1,7 +1,9 @@
-"""Lädt Programme und Modelle (einmalig, etwa 20 GB). Aufruf: python -m streambuddy.download rocm|cuda
+"""Lädt Programme und Modelle (einmalig, 12 bis 20 GB).
+Aufruf: python -m streambuddy.download rocm|cuda [Grafikspeicher in GB]
 
 - llama.cpp (MIT) als fertiges Windows-Paket von GitHub, passend zur Grafikkarte
-- Gemma 3 27B QAT 4 Bit von ggml-org (Gemma Terms of Use), versteht Text und Bilder
+- Gemma 3 QAT 4 Bit von ggml-org (Gemma Terms of Use), versteht Text und Bilder. Die Größe richtet sich nach dem
+  Grafikspeicher; unter 22 GB kommt 4B dazu, für Streams, bei denen das Spiel auf derselben Karte läuft
 - Whisper large-v3-turbo von OpenAI (MIT) für die Spracherkennung
 - eine deutsche Piper-Stimme (Thorsten, CC0), weitere lädt die Oberfläche bei Bedarf
 """
@@ -18,8 +20,6 @@ from pathlib import Path
 from . import config, stimmen
 
 LLAMA_TAG = "b13171"   # getestet mit der Radeon AI PRO R9700
-GEMMA_REPO = "ggml-org/gemma-3-27b-it-qat-GGUF"
-GEMMA_DATEIEN = [("gemma-3-27b-it-qat-Q4_0.gguf", config.GEMMA), ("mmproj-model-f16-27B.gguf", config.GEMMA_MMPROJ)]
 
 
 def _laden(url: str, ziel: Path) -> None:
@@ -55,15 +55,16 @@ def llama(art: str) -> None:
     marker.write_text(f"{LLAMA_TAG}-{art}")
 
 
-def gemma() -> None:
+def gemma(modell: str) -> None:
     from huggingface_hub import hf_hub_download
 
-    for datei, ziel in GEMMA_DATEIEN:
+    repo, datei_modell, datei_bild, _ = config.GEMMA_MODELLE[modell]
+    for datei, ziel in zip((datei_modell, datei_bild), config.gemma_dateien(modell)):
         if ziel.exists():
             print(f"- {ziel.name} ist schon da")
             continue
-        print(f"- {ziel.name} (von {GEMMA_REPO})")
-        p = Path(hf_hub_download(GEMMA_REPO, datei, local_dir=config.MODELS / ".hf"))
+        print(f"- {ziel.name} (von {repo})")
+        p = Path(hf_hub_download(repo, datei, local_dir=config.MODELS / ".hf"))
         p.replace(ziel)
     shutil.rmtree(config.MODELS / ".hf", ignore_errors=True)
 
@@ -77,13 +78,21 @@ def whisper() -> None:
 
 def main() -> int:
     art = sys.argv[1] if len(sys.argv) > 1 else "rocm"
+    gb = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
     config.ensure_dirs()
+    if not (config.DATA / "einstellungen.json").exists():   # eigene Einstellungen nie überschreiben
+        modell, kontext = config.passend(gb)
+        config.speichern({"allgemein": {"modell": modell, "kontext": kontext}})
+    modelle = [config.einstellungen()["allgemein"]["modell"]]
+    if 0 < gb < 22 and "4b" not in modelle:
+        modelle.append("4b")
     frei = shutil.disk_usage(config.DATA).free / 2 ** 30
     print(f"Ziel: {config.DATA} ({frei:.0f} GB frei)")
     if frei < 25:
         print("Achtung: unter 25 GB frei. Programme und Modelle brauchen etwa 20 GB.")
     llama(art)
-    gemma()
+    for m in modelle:
+        gemma(m)
     whisper()
     print("- Stimme Thorsten")
     stimmen.laden("de_DE-thorsten-high")

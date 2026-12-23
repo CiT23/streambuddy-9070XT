@@ -1,4 +1,4 @@
-"""Gemma 3 27B über llama-server (llama.cpp), ein Prozess für Co-Host und Cutter.
+"""Gemma 3 über llama-server (llama.cpp), ein Prozess für Co-Host und Cutter.
 
 Bei AMD läuft llama.cpp über ROCm/HIP. Vulkan ist absichtlich nicht vorgesehen: Mit großem Kontext
 stürzte der Treiber im Test ab. Die HIP-Bibliotheken kommen aus dem PyTorch-Paket der venv
@@ -21,6 +21,7 @@ PORT = 8780
 URL = f"http://127.0.0.1:{PORT}"
 _proc: subprocess.Popen | None = None
 _lock = threading.Lock()        # immer nur eine Anfrage zur Zeit (ein Slot, damit der Cache greift)
+_start_lock = threading.Lock()  # nie zwei Server zugleich starten (Streamstart, während der Cutter Gemma neu lädt)
 _status = {"zustand": "aus", "fehler": ""}
 
 
@@ -53,7 +54,8 @@ def backend() -> str:
 def status() -> dict:
     s = dict(_status)
     s["backend"] = backend()
-    s["modell_da"] = config.GEMMA.exists()
+    s["modell"] = config.einstellungen()["allgemein"]["modell"]
+    s["modell_da"] = all(p.exists() for p in config.gemma_dateien(s["modell"]))
     return s
 
 
@@ -67,17 +69,23 @@ def laeuft() -> bool:
 
 def starten(kontext: int | None = None) -> None:
     """Startet llama-server, falls er noch nicht läuft. Blockiert, bis das Modell geladen ist."""
+    with _start_lock:
+        _starten(kontext)
+
+
+def _starten(kontext: int | None) -> None:
     global _proc
     if laeuft():
         _status["zustand"] = "bereit"
         return
     exe = _exe()
-    if not exe or not config.GEMMA.exists():
-        _status.update(zustand="fehlt", fehler="llama.cpp oder Gemma fehlt. install.bat noch einmal starten.")
+    gemma, mmproj = config.gemma_dateien()
+    if not exe or not gemma.exists() or not mmproj.exists():
+        _status.update(zustand="fehlt", fehler=f"llama.cpp oder {gemma.name} fehlt. install.bat noch einmal starten.")
         raise RuntimeError(_status["fehler"])
     kontext = kontext or int(config.einstellungen()["allgemein"]["kontext"])
     dev = {"ROCm": ["--device", "ROCm0"], "CUDA": ["--device", "CUDA0"]}.get(backend(), [])
-    cmd = [str(exe), *dev, "-ngl", "99", "-m", str(config.GEMMA), "--mmproj", str(config.GEMMA_MMPROJ),
+    cmd = [str(exe), *dev, "-ngl", "99", "-m", str(gemma), "--mmproj", str(mmproj),
            "-c", str(kontext), "-np", "1", "--host", "127.0.0.1", "--port", str(PORT), "--no-webui",
            # Kein Prompt-Cache im Arbeitsspeicher und keine SWA-Zwischenstände: Beides kopierte vor jeder Anfrage
            # Gigabytes und machte Antworten im Test bis zu 20 s langsamer. Der Cache auf der Karte bleibt aktiv.

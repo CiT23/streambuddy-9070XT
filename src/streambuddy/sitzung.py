@@ -21,6 +21,22 @@ import numpy as np
 from . import config, hoeren, llm, stimmen
 
 MAX_KONTEXT_ZEICHEN = 150_000   # ca. 45k Token Transkript im Prompt
+MAX_CHAT_ZEICHEN = 5_000
+
+
+def transkript_grenze(kontext: int) -> int:
+    """So viele Zeichen Transkript passen in den Kontext. 4000 Token bleiben für Persona, Chat, Frage und Antwort."""
+    return min(MAX_KONTEXT_ZEICHEN, int((kontext - 4000) * 2.6))
+
+
+def kuerzen(text: str, grenze: int) -> str:
+    """Schneidet vorne in großen Schritten ab. So bleibt der Anfang über viele Anfragen gleich, und der
+    Prompt-Cache auf der Karte greift weiter. Bei jedem neuen Satz zu kürzen hieße, alles neu zu lesen."""
+    if len(text) <= grenze:
+        return text
+    schritt = grenze // 4
+    weg = -(-(len(text) - grenze) // schritt) * schritt
+    return "(Anfang gekürzt)\n" + text[weg:]
 
 SCHEMA = {"type": "object", "properties": {
     "art": {"type": "string", "enum": ["stream", "allgemein"]},
@@ -188,13 +204,12 @@ class Sitzung:
     def _transkript_teil(self) -> str:
         with self.lock:
             text = "\n".join(f"[{hms(e['t'])}] {e['text']}" for e in self.transkript)
-        if len(text) > MAX_KONTEXT_ZEICHEN:
-            text = "(Anfang gekürzt)\n" + text[-MAX_KONTEXT_ZEICHEN:]
+        text = kuerzen(text, transkript_grenze(int(self.e["allgemein"]["kontext"])))
         return self._persona() + "\n\nSTREAM BISHER:\n" + text
 
     def _prompt(self, f: dict) -> str:
         with self.lock:
-            ch = "\n".join(f"[{hms(e['t'])}] {e['user']}: {e['msg']}" for e in self.chat[-40:])
+            ch = "\n".join(f"[{hms(e['t'])}] {e['user']}: {e['msg']}" for e in self.chat[-40:])[-MAX_CHAT_ZEICHEN:]
         s = self.e["allgemein"]["streamer"]
         return (self._transkript_teil() + f"\n\nLETZTE CHATNACHRICHTEN:\n{ch}\n\n"
                 f"Jetzt ist Streamzeit {hms(self.jetzt())}. {f['user']} fragt: {f['frage']}\n\n"

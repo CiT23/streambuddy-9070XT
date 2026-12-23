@@ -12,7 +12,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import config, cutter, gpu, hoeren, jobs, llm, render, sitzung, stimmen
+from . import config, cutter, gpu, hoeren, jobs, llm, marker, render, sitzung, stimmen
 
 WEB = Path(__file__).parent / "web"
 app = FastAPI(title="StreamBuddy")
@@ -148,7 +148,7 @@ def stream_stop(d: dict = Body(default={})):
     return {"ok": True, "job": _cutter_job(aufnahme, s.ordner, warten=15)}
 
 
-def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0) -> dict:
+def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0, marker_wahl: str = "auto") -> dict:
     s_meta = ordner / "sitzung.json"
     if s_meta.exists():
         m = json.loads(s_meta.read_text(encoding="utf-8"))
@@ -157,8 +157,13 @@ def _cutter_job(aufnahme: Path, ordner: Path, warten: int = 0) -> dict:
 
     def lauf(fortschritt):
         time.sleep(warten)
-        return [str(p) for p in cutter.ausfuehren(aufnahme, ordner, ordner / "shorts", fortschritt)]
+        return [str(p) for p in cutter.ausfuehren(aufnahme, ordner, ordner / "shorts", fortschritt, marker_wahl)]
     return jobs.neu("cutter", f"Shorts aus {aufnahme.name}", lauf, sitzung=ordner.name)
+
+
+@app.get("/api/marker/streams")
+def marker_streams():
+    return marker.streams(config.einstellungen()["cutter"]["marker_ordner"])
 
 
 @app.post("/api/cutter/start")
@@ -166,6 +171,9 @@ def cutter_start(d: dict = Body(...)):
     aufnahme = Path(d["aufnahme"].strip().strip('"'))
     if not aufnahme.is_file():
         raise ValueError(f"Datei nicht gefunden: {aufnahme}")
+    wahl = d.get("marker") or "auto"
+    # vor dem Anlegen prüfen, damit eine falsche Eingabe keinen leeren Stream hinterlässt
+    marker.fuer_aufnahme("", aufnahme, 0, wahl)
     if d.get("sitzung"):
         ordner = config.SITZUNGEN / Path(d["sitzung"]).name
     else:
@@ -174,7 +182,8 @@ def cutter_start(d: dict = Body(...)):
         (ordner / "sitzung.json").write_text(json.dumps({"id": ordner.name, "titel": aufnahme.stem, "start": time.time(),
                                                          "ende": time.time(), "aufnahme": str(aufnahme), "test": True},
                                                         ensure_ascii=False), encoding="utf-8")
-    return _cutter_job(aufnahme, ordner)
+    n = len(cutter.marker_laden(ordner, aufnahme, render.dauer(aufnahme), wahl))
+    return {**_cutter_job(aufnahme, ordner, marker_wahl=wahl), "marker": n}
 
 
 @app.post("/api/frage")

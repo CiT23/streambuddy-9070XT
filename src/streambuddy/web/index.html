@@ -125,7 +125,10 @@
           <div class="hinweis">Gemma schaut sich jeden Kandidaten an. Dauert länger, wählt aber besser.</div>
           <label>OBS-Aufnahmeordner</label><input data-k="allgemein.aufnahme_ordner" placeholder="D:\Aufnahmen">
           <div class="hinweis">Nach „Stream beenden“ nimmt der Cutter die neueste Aufnahme aus diesem Ordner.</div>
-          <label>Kontext für Gemma</label><select data-k="allgemein.kontext" data-zahl><option value="16384">16k (für 24-GB-Karten)</option><option value="32768">32k</option><option value="65536">64k (empfohlen bei 32 GB)</option></select>
+          <label>Marker-Ordner (CSV)</label><input data-k="cutter.marker_ordner" placeholder="C:\Users\…\Marker CSV">
+          <div class="hinweis">CSVs des OBS-Skripts „Local Stream Marker“. Deine Marker werden bevorzugt geschnitten.</div>
+          <label>Gemma-Größe</label><select data-k="allgemein.modell"><option value="4b">4B (klein, wenn das Spiel auf derselben Karte läuft)</option><option value="12b">12B (für 16-GB-Karten)</option><option value="27b">27B (ab 24 GB)</option></select>
+          <label>Kontext für Gemma</label><select data-k="allgemein.kontext" data-zahl><option value="16384">16k (für 16- und 24-GB-Karten)</option><option value="32768">32k</option><option value="65536">64k (nur mit 32 GB)</option></select>
           <div class="hinweis">Gilt nach einem Neustart von StreamBuddy.</div>
         </div>
         <h3>Text im Short</h3>
@@ -166,6 +169,9 @@
         <h3>Aufnahme schneiden</h3>
         <form id="datei-schneiden" class="stapel">
           <input name="aufnahme" placeholder="D:\Aufnahmen\stream.mkv" required>
+          <label>Deine Marker<select name="marker" id="marker-wahl"></select></label>
+          <label id="marker-beginn" hidden>Beginn des Videos<input type="datetime-local" step="1" name="beginn"></label>
+          <p class="klein" style="margin:0">OBS-Aufnahmen werden automatisch zugeordnet. Bei Twitch-Downloads wählst du den Stream.</p>
           <button>Shorts suchen</button>
         </form>
       </aside>

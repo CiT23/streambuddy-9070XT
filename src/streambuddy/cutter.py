@@ -5,6 +5,7 @@ Ablauf:
 2. Lautstärke und Chat werden pro 20 Sekunden zu einer Zeitleiste zusammengefasst.
 3. Gemma bewertet die Zeitleiste in Abschnitten von ca. 15 Minuten. Gibt man ihm den ganzen Stream auf
    einmal, wählt es fast nur Momente vom Anfang.
+   Eigene Marker aus OBS (marker.py) schaut es sich einzeln an; sie kommen vor allen anderen dran.
 4. Optional schaut Gemma sich je drei Bilder pro Kandidat an.
 5. Die besten Momente ohne Überschneidung werden als Ordner mit clip.mp4 und short.json angelegt und gerendert.
 """
@@ -20,7 +21,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import config, hoeren, llm, render
+from . import config, hoeren, llm, marker, render, sitzung as stream
 
 FENSTER = 20
 PUFFER = 8          # Sekunden Rohmaterial vor und nach dem Short, damit man im Editor trimmen kann
@@ -123,6 +124,59 @@ ZEITLEISTE:
 """ + "\n".join(zeilen)
 
 
+MARKER_VOR, MARKER_NACH = 90, 30    # Man drückt meist, nachdem etwas passiert ist
+
+SCHEMA_MARKER = {"type": "object", "properties": {
+    "start": {"type": "string"}, "ende": {"type": "string"}, "titel": {"type": "string"}, "hook": {"type": "string"},
+    "grund": {"type": "string"}, "punkte": {"type": "integer", "minimum": 1, "maximum": 10},
+    "tabu": {"type": "boolean"}}, "required": ["start", "ende", "titel", "hook", "grund", "punkte", "tabu"]}
+
+
+def marker_grenzen(m: dict, start: float | None, ende: float | None, c: dict, dauer: float) -> tuple[float, float]:
+    """Prüft den Vorschlag der KI. Liegt er neben dem Marker, gilt ein fester Ausschnitt um den Marker."""
+    lang, kurz = float(c["max_sek"]), float(c["min_sek"])
+    if m["ende"]:                                   # Anfang und Ende selbst gesetzt
+        a, e = m["t"], min(m["ende"], m["t"] + lang)
+    elif start is not None and ende is not None and start < ende and \
+            m["t"] - MARKER_VOR <= start <= m["t"] + 5 and ende >= m["t"] - MARKER_VOR / 2:
+        e = min(ende, m["t"] + MARKER_NACH)
+        a = max(start, e - lang)                    # zu lang: vorne kürzen, die Pointe liegt am Marker
+    else:
+        e = m["t"] + 5
+        a = e - min(lang, max(kurz, 40.0))
+    e = min(max(e, a + kurz), dauer)
+    a = max(0.0, min(a, e - kurz))
+    return a, min(max(e, a + kurz), dauer)
+
+
+def marker_kandidat(m: dict, seg: list[dict], c: dict, a: dict, dauer: float) -> dict | None:
+    """Lässt Gemma um einen Marker herum den passenden Ausschnitt suchen. None bei einem Tabu-Thema."""
+    von, bis = m["t"] - MARKER_VOR, (m["ende"] or m["t"]) + MARKER_NACH
+    text = "\n".join(f"[{hms(s['start'])}] {s['text']}" for s in seg if von <= s["start"] <= bis) or "(nichts gesagt)"
+    notiz = f" Notiz dazu: \"{m['kommentar']}\"." if m["kommentar"] else ""
+    sprache = "Schreibe titel, hook und grund auf Deutsch." if a["sprache"] == "de" else "Write titel, hook and grund in English."
+    d, _ = llm.json_fragen(f"""Du bist der Cutter des Streamers {a['streamer']}. Bei {hms(m['t'])} hat er im Stream selbst einen
+Marker gesetzt, weil dort gerade etwas Gutes passiert ist.{notiz} Meist liegt der Moment kurz VOR dem Marker.
+Unten steht, was rundherum gesagt wurde.
+
+Wähle den Ausschnitt für ein Short: {c['min_sek']} bis {c['max_sek']} Sekunden lang, Beginn kurz vor dem Moment, Ende nach der
+Pointe. start und ende im Format h:mm:ss wie unten. titel: max. 6 Wörter. hook: Schlagzeile, die neugierig macht,
+in eigenen Worten (max. 6 Wörter). grund: ein Satz. punkte: 1 bis 10. tabu: true nur, wenn es im Ausschnitt um eines dieser
+Themen geht: {c['tabus']}. {sprache}
+
+{text}""", SCHEMA_MARKER, max_tokens=500)
+    if d.pop("tabu"):
+        return None
+    try:
+        s, e = sek(d["start"]), sek(d["ende"])
+    except ValueError:
+        s = e = None
+    d["a"], d["e"] = marker_grenzen(m, s, e, c, dauer)
+    d["start"], d["ende"], d["marker"] = hms(d["a"]), hms(d["e"]), m["t"]
+    d["grund"] = f"Dein Marker bei {hms(m['t'])}" + (f" ({m['kommentar']})" if m["kommentar"] else "") + f": {d['grund']}"
+    return d
+
+
 def frames(video: Path, zeiten: list[float], breite: int = 640) -> list[str]:
     out = []
     for t in zeiten:
@@ -146,7 +200,8 @@ def bild_check(video: Path, k: dict) -> dict:
 
 
 def auswaehlen(kand: list[dict], n: int) -> list[dict]:
-    kand = sorted(kand, key=lambda k: -k["gesamt"])
+    # Eigene Marker zuerst: Der Streamer hat selbst gedrückt, das zählt mehr als die Punkte der KI
+    kand = sorted(kand, key=lambda k: ("marker" not in k, -k["gesamt"]))
     raus = []
     for k in kand:
         if all(k["e"] <= r["a"] or k["a"] >= r["e"] for r in raus):
@@ -185,8 +240,16 @@ def short_anlegen(aufnahme: Path, k: dict, nr: int, ziel: Path, e: dict) -> Path
     return ordner
 
 
+def marker_laden(sitzung: Path | None, aufnahme: Path, dauer: float, wahl: str = "auto") -> list[dict]:
+    beginn = None
+    if sitzung and (sitzung / "sitzung.json").exists():
+        if not json.loads((sitzung / "sitzung.json").read_text(encoding="utf-8")).get("test"):
+            beginn = os.path.getctime(aufnahme)   # wie beim Chat: von OBS angelegt, als die Aufnahme begann
+    return marker.fuer_aufnahme(config.einstellungen()["cutter"]["marker_ordner"], aufnahme, dauer, wahl, beginn)
+
+
 def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
-               fortschritt: Callable[[float, str], None] = lambda p, t: None) -> list[Path]:
+               fortschritt: Callable[[float, str], None] = lambda p, t: None, marker_wahl: str = "auto") -> list[Path]:
     """Ganzer Lauf. ziel ist der Ordner, in dem die Shorts angelegt werden (meist <sitzung>/shorts)."""
     e = config.einstellungen()
     c, a = e["cutter"], e["allgemein"]
@@ -219,6 +282,18 @@ def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
             if 0 <= k["a"] < k["e"]:
                 kand.append(k)
 
+    eigene = marker_laden(sitzung, aufnahme, dauer, marker_wahl)
+    for i, m in enumerate(eigene):
+        fortschritt(0.55, f"Deine Marker ansehen ({i + 1}/{len(eigene)})")
+        try:
+            k = marker_kandidat(m, seg, c, a, dauer)
+        except ValueError:   # Antwort abgeschnitten: der Marker zählt trotzdem
+            s, e_ = marker_grenzen(m, None, None, c, dauer)
+            k = {"start": hms(s), "ende": hms(e_), "a": s, "e": e_, "titel": m["kommentar"] or "Markierter Moment",
+                 "hook": m["kommentar"], "grund": f"Dein Marker bei {hms(m['t'])}", "punkte": 6, "marker": m["t"]}
+        if k:
+            kand.append(k)
+
     for i, k in enumerate(kand):
         fortschritt(0.55 + 0.15 * i / max(1, len(kand)), f"Bilder prüfen ({i + 1}/{len(kand)})")
         if c["bildcheck"]:
@@ -231,12 +306,25 @@ def ausfuehren(aufnahme: Path, sitzung: Path | None, ziel: Path,
     (ziel / "kandidaten.json").write_text(json.dumps(kand, ensure_ascii=False, indent=1), encoding="utf-8")
 
     wahl = auswaehlen(kand, int(c["anzahl"]))
+    # Ab hier wird Gemma nicht mehr gebraucht. Die Wort-Zeitstempel von Whisper brauchen kurz über 5 GB; auf kleinen
+    # Karten passt das nicht neben Gemma. Während eines Streams bleibt Gemma geladen, der Co-Host braucht es.
+    live = stream.AKTIV is not None and not stream.AKTIV.stop.is_set()
+    entladen = bool(wahl) and not live and hoeren.kleine_karte()
+    if entladen:
+        llm.stoppen()
     fertig = []
-    for i, k in enumerate(wahl, 1):
-        fortschritt(0.70 + 0.30 * (i - 1) / max(1, len(wahl)), f"Short {i}/{len(wahl)} bauen")
-        o = short_anlegen(aufnahme, k, i, ziel, e)
-        render.rendern(o)
-        fertig.append(o)
+    try:
+        for i, k in enumerate(wahl, 1):
+            fortschritt(0.70 + 0.30 * (i - 1) / max(1, len(wahl)), f"Short {i}/{len(wahl)} bauen")
+            o = short_anlegen(aufnahme, k, i, ziel, e)
+            render.rendern(o)
+            fertig.append(o)
+    finally:
+        if entladen:
+            try:
+                llm.starten()
+            except RuntimeError:
+                pass   # der Fehler steht im Status; die Shorts sind trotzdem fertig
     fortschritt(1.0, "fertig")
     return fertig
 
