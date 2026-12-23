@@ -6,9 +6,11 @@ Dein KI-Team für den Stream, komplett lokal auf deiner Grafikkarte:
 - **Cutter:** sucht nach dem Stream die besten Momente aus Ton, Bild und Chat und baut daraus fertige Hochkant-Shorts mit Captions.
 - **Shorts-Editor:** Ausschnitte verschieben und skalieren, Anfang und Ende trimmen, Hook und Wörter korrigieren, neu rendern.
 
-> 🇬🇧 A local AI co-host and clip cutter for streamers, running entirely on your own 32 GB GPU. The interface is German for now, English voices and answers are available.
+> 🇬🇧 A local AI co-host and clip cutter for streamers, running entirely on your own GPU (16 GB or more). The interface is German for now, English voices and answers are available.
 
-**[install.bat herunterladen](https://github.com/Nilson89/streambuddy/releases/latest/download/install.bat)** (Windows 10/11)
+**[Als ZIP herunterladen](https://github.com/CiT23/streambuddy-9070XT/archive/refs/heads/main.zip)** (Windows 10/11)
+
+Dies ist ein Fork von [Nilson89/streambuddy](https://github.com/Nilson89/streambuddy), angepasst für Karten mit 16 GB (AMD Radeon RX 9070 XT) und mit Unterstützung für OBS-Marker im Cutter.
 
 Status: im Aufbau (Beta).
 
@@ -23,9 +25,9 @@ Modelle: Gemma 3 QAT (27B, 12B oder 4B) (Gemma Terms of Use) für Text und Bilde
 
 ## Installation (Windows 10/11)
 
-[install.bat](https://github.com/Nilson89/streambuddy/releases/latest/download/install.bat) herunterladen und doppelklicken. Das Skript fragt nach dem Zielordner, installiert bei Bedarf Git, uv und ffmpeg (per winget), holt StreamBuddy von GitHub, richtet Python mit dem passenden PyTorch für deine Grafikkarte ein und lädt llama.cpp und die Modelle (ca. 20 GB). Warnt Windows vor der heruntergeladenen Datei, kannst du sie vorher im Editor ansehen: Es ist ein lesbares Skript.
+[ZIP herunterladen](https://github.com/CiT23/streambuddy-9070XT/archive/refs/heads/main.zip), dorthin entpacken, wo StreamBuddy bleiben soll, und darin `install.bat` doppelklicken. Das Skript installiert bei Bedarf Git, uv und ffmpeg (per winget), richtet Python mit dem passenden PyTorch für deine Grafikkarte ein und lädt llama.cpp und die Modelle (12 bis 20 GB, je nach Karte). Warnt Windows vor der Datei, kannst du sie vorher im Editor ansehen: Es ist ein lesbares Skript.
 
-Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberfläche öffnet sich unter http://127.0.0.1:7870. **Update:** `install.bat` noch einmal starten. Einstellungen, Streams und Shorts im Ordner `data` bleiben erhalten.
+Danach startest du StreamBuddy mit `streambuddy.cmd` im Zielordner. Die Oberfläche öffnet sich unter http://127.0.0.1:7870. **Update:** Neues ZIP über den alten Ordner entpacken und `install.bat` noch einmal starten. Wer das Projekt mit `git clone` geholt hat, startet nur `install.bat`. Einstellungen, Streams und Shorts im Ordner `data` bleiben erhalten.
 
 ## So richtest du es ein
 

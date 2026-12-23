@@ -11,7 +11,7 @@ rem  und die KI-Modelle (ca. 20 GB). Diese eine Datei reicht, einfach doppelklic
 rem  Erneut ausfuehren = Update.
 rem ===================================================================
 
-set "REPO=https://github.com/Nilson89/streambuddy.git"
+set "REPO=https://github.com/CiT23/streambuddy-9070XT.git"
 if not exist "%~dp0pyproject.toml" goto :holen
 
 rem --- Laeuft im StreamBuddy-Ordner --------------------------------------
